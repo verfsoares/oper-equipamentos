@@ -30,6 +30,8 @@
   .linha .row{align-items:end}
   .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
   .chips button{border:1px solid var(--azul2);background:#fff;color:var(--azul2);border-radius:999px;padding:6px 11px;font-size:14px}
+  .chips button.on{background:var(--azul2);color:#fff}
+  .chips button.on::before{content:'✓ '}
   .rm{background:none;border:none;color:var(--verm);font-size:14px;padding:6px 0;margin-top:6px}
   .btn{display:block;width:100%;border:none;border-radius:12px;padding:15px;font-size:17px;font-weight:700;cursor:pointer}
   .btn.prim{background:var(--verde);color:#fff}
@@ -155,6 +157,13 @@
 const SENHAS = {
   rafael: '8dc54823b6a274a5eddb758f878f1b1e379863235feb2f1d629321ad9c3fd5cd',
   paulo: '442f67c250dcb37416f9519755605d7bfe2103323ba6b6b7480585943ea0a808',
+  priscilla: 'c977a09d6fe1a37f601094a664be0092f8b11d016b5c4e6b45d455a7744b29d4',
+  josebraz: '2f11f20f916a430a4038f5fc6b78c0ec949ca071c16e0ea83fef696a0f616107',
+  joseeduardo: '3a14c606e68ccad35b81dacb75a1dd149e79b58f53876c2b94dab9e7ab320bc9',
+  mario: 'a0d9bbf39d2016d8af9ae329562f7363dc120623d1b51268f4d8121d62be0d17',
+  antonio: 'd4d8860a49399eb27e2601d0fbb507eb45b6308de69d907f7cbd507abf0a00e4',
+  gilvan: '880d97ae4a39527c1913a43edc2d323c4919fc547fc727c289fd929be5567896',
+  vanderlei: '00be93db8827e07454dc9a7f9d48dc213ffede95c1c6d6a5a28e41b98015f8be',
 };
 async function hashSenha(u, s){
   const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(u + ':' + s));
@@ -279,10 +288,21 @@ function calcHor(){
 function addLinha(ini='', fim='', desc=''){
   const d = document.createElement('div'); d.className = 'linha';
   d.innerHTML = `<div class="row"><div><label>Início</label><input type="time" class="lIni" value="${ini}"></div><div><label>Término</label><input type="time" class="lFim" value="${fim}"></div></div>
-    <label>Serviço / observação</label><input type="text" class="lDesc" value="${desc}">
+    <label>Serviço / observação <small style="font-weight:400;color:#777">(pode marcar mais de um)</small></label><input type="text" class="lDesc" value="${desc}">
     <div class="chips">${ATALHOS.map(a => `<button type="button">${a}</button>`).join('')}</div>
     <button type="button" class="rm">Remover este horário</button>`;
-  d.querySelectorAll('.chips button').forEach(b => b.onclick = () => { d.querySelector('.lDesc').value = b.textContent; });
+  // Os botões funcionam como "marcar/desmarcar": dá para escolher vários (ex.: DDS + À disposição do cliente).
+  // Eles entram no campo separados por ", " (o botão "Inspeção / checklist" já tem barra no nome),
+  // e o operador ainda pode escrever algo a mais.
+  const campo = d.querySelector('.lDesc');
+  const partes = () => campo.value.split(',').map(s => s.trim()).filter(Boolean);
+  const pintar = () => { const p = partes(); d.querySelectorAll('.chips button').forEach(b => b.classList.toggle('on', p.includes(b.textContent))); };
+  d.querySelectorAll('.chips button').forEach(b => b.onclick = () => {
+    const p = partes(), i = p.indexOf(b.textContent);
+    if (i >= 0) p.splice(i, 1); else p.push(b.textContent);
+    campo.value = p.join(', '); pintar(); calcTrab();
+  });
+  campo.addEventListener('input', pintar); pintar();
   d.querySelector('.rm').onclick = () => { d.remove(); calcTrab(); };
   d.querySelectorAll('input').forEach(i => i.addEventListener('input', calcTrab));
   document.getElementById('linhas').appendChild(d); calcTrab();
@@ -438,7 +458,10 @@ function gerarPdf(r){
   for (let i = 0; i < nLin; i++) {
     const l = r.linhas[i] || {};
     doc.rect(X, y, c1, h); doc.rect(X+c1, y, c2, h); doc.rect(X+c1+c2, y, W-c1-c2, h);
-    txt(l.ini || '', X+c1/2, y+h-1.4, { a:'center' }); txt(l.fim || '', X+c1+c2/2, y+h-1.4, { a:'center' }); txt(l.desc || '', X+c1+c2+2, y+h-1.4);
+    txt(l.ini || '', X+c1/2, y+h-1.4, { a:'center' }); txt(l.fim || '', X+c1+c2/2, y+h-1.4, { a:'center' }); { // várias opções marcadas podem deixar o texto longo: diminui a letra para caber na coluna
+      const larg = W-c1-c2-4; let s = 8.5; doc.setFont('helvetica','normal');
+      while (s > 5.5 && (doc.setFontSize(s), doc.getTextWidth(l.desc || '')) > larg) s -= 0.5;
+      txt(l.desc || '', X+c1+c2+2, y+h-1.4, { s }); }
     y += h;
   }
   if (r.minTrab) { doc.rect(X, y, W, h); txt(`Total trabalhado (sem almoço): ${Math.floor(r.minTrab/60)}h${String(r.minTrab%60).padStart(2,'0')}`, X+2, y+h-1.4, { b:true }); y += h; }
