@@ -143,6 +143,12 @@
     <div class="tot" style="margin-top:0">Toda parte diária salva fica guardada aqui, por mês. Se você esqueceu de enviar, é só tocar em <b>Enviar no WhatsApp</b>.</div>
   </div>
   <div id="listaHist"></div>
+  <div id="barraExport" class="card hide" style="position:sticky;bottom:8px;border-color:var(--azul2)">
+    <div id="contaSel" style="font-weight:700;margin-bottom:8px"></div>
+    <button class="btn prim" style="background:var(--azul2)" onclick="exportarSelecionadas()">📄 Exportar selecionadas em PDF único</button>
+    <div class="tot">O PDF sai em ordem de data: dia 1, dia 2, dia 3… até o fim do mês.</div>
+  </div>
+  <div id="resultadoExport" class="card hide"></div>
   <button class="btn prim" onclick="novaParte()">Voltar para a parte diária</button>
   <br>
 </main>
@@ -468,9 +474,16 @@ async function abrirHistorico(){
   lista.innerHTML = Object.entries(porMes).map(([k, arr]) => {
     const [a, m] = k.split('-');
     return `<div class="card"><h2>${MESES[+m-1]} de ${a} <small style="font-weight:400;color:#777">(${arr.length})</small></h2>` +
+      `<div class="row" style="margin-bottom:10px">
+         <div><button class="btn sec" style="margin:0;padding:10px;font-size:14px" onclick="selMes('${k}', true)">☑ Selecionar o mês todo</button></div>
+         <div><button class="btn sec" style="margin:0;padding:10px;font-size:14px" onclick="selMes('${k}', true); exportarSelecionadas()">📄 Exportar o mês</button></div>
+       </div>` +
       arr.map(i => `<div class="linha">
         <div style="display:flex;justify-content:space-between;gap:8px;align-items:center">
-          <div><b>${brData(i.data)}</b> · Nº ${String(i.numero).padStart(6,'0')}<br><small style="color:#666">${i.operador} · ${i.unidade}</small></div>
+          <label style="margin:0;display:flex;gap:10px;align-items:center;font-weight:400;flex:1">
+            <input type="checkbox" class="hsel" data-mes="${k}" value="${i.chave}" onchange="atualizarSel()" style="width:24px;height:24px;flex:none">
+            <span><b>${brData(i.data)}</b> · Nº ${String(i.numero).padStart(6,'0')}<br><small style="color:#666">${i.operador} · ${i.unidade}</small></span>
+          </label>
           <span style="font-size:13px;font-weight:700;color:${i.enviado ? 'var(--verde)' : '#b45309'}">${i.enviado ? '✓ Enviada' : '⚠ Não enviada'}</span>
         </div>
         <div class="row" style="margin-top:10px">
@@ -478,6 +491,50 @@ async function abrirHistorico(){
           <div><button class="btn sec" style="margin:0;padding:11px;font-size:15px" onclick="histBaixar('${i.chave}')">Baixar PDF</button></div>
         </div></div>`).join('') + '</div>';
   }).join('');
+  atualizarSel();
+}
+
+/* ---- Seleção e exportação em PDF único, em ordem do dia 1 ao 31 ---- */
+function selecionadas(){ return [...document.querySelectorAll('.hsel:checked')].map(c => histCache[c.value]).filter(Boolean); }
+function selMes(mes, marcar){ document.querySelectorAll(`.hsel[data-mes="${mes}"]`).forEach(c => c.checked = marcar); atualizarSel(); }
+function atualizarSel(){
+  const n = selecionadas().length, barra = document.getElementById('barraExport');
+  barra.classList.toggle('hide', n === 0);
+  document.getElementById('contaSel').textContent = n + (n === 1 ? ' parte diária selecionada' : ' partes diárias selecionadas');
+}
+function carregarPdfLib(){
+  if (window.PDFLib) return Promise.resolve();
+  return new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js'; s.onload = res; s.onerror = () => rej(new Error('sem internet para montar o PDF')); document.head.appendChild(s); });
+}
+let ultimoExport = null;
+async function exportarSelecionadas(){
+  const res = document.getElementById('resultadoExport');
+  // ordem do mês: dia 1, 2, 3… (e, no mesmo dia, pelo número da parte diária)
+  const itens = selecionadas().sort((a,b) => a.data.localeCompare(b.data) || a.numero - b.numero);
+  if (!itens.length) return;
+  res.classList.remove('hide'); res.innerHTML = 'Montando o PDF…'; res.scrollIntoView({ behavior:'smooth', block:'center' });
+  try {
+    await carregarPdfLib();
+    const final = await PDFLib.PDFDocument.create();
+    for (const i of itens) {
+      const doc = await PDFLib.PDFDocument.load(await i.blob.arrayBuffer());
+      (await final.copyPages(doc, doc.getPageIndices())).forEach(p => final.addPage(p));
+    }
+    const blob = new Blob([await final.save()], { type:'application/pdf' });
+    const meses = [...new Set(itens.map(i => i.data.slice(0,7)))];
+    const [a, m] = meses[0].split('-');
+    const quem = [...new Set(itens.map(i => i.unidade))].join(' + ').replace(/[\\/:*?"<>|]/g, '-');
+    const nome = (meses.length === 1 ? `Partes Diarias ${MESES[+m-1]} ${a}` : `Partes Diarias ${brData(itens[0].data).replace(/\//g,'.')} a ${brData(itens[itens.length-1].data).replace(/\//g,'.')}`) + ` - ${quem}.pdf`;
+    ultimoExport = { blob, nome };
+    baixarBlob(blob, nome);
+    res.innerHTML = `<b>✓ PDF único gerado:</b> ${itens.length} partes diárias, de ${brData(itens[0].data)} a ${brData(itens[itens.length-1].data)}.<br><small>${nome}</small>
+      <div class="row" style="margin-top:10px">
+        <div><button class="btn prim" style="background:#25d366;padding:11px;font-size:15px" onclick="compartilharArquivo(ultimoExport.blob, ultimoExport.nome, 'Partes diárias')">Enviar no WhatsApp</button></div>
+        <div><button class="btn sec" style="margin:0;padding:11px;font-size:15px" onclick="baixarBlob(ultimoExport.blob, ultimoExport.nome)">Baixar de novo</button></div>
+      </div>`;
+  } catch(e) {
+    res.innerHTML = '<span style="color:var(--verm)">Não foi possível montar o PDF: ' + e.message + '</span>';
+  }
 }
 async function histEnviar(chave){
   const i = histCache[chave]; if (!i) return;
