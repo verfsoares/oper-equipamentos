@@ -74,10 +74,11 @@
 
 <!-- FORMULÁRIO -->
 <main id="telaForm" class="hide">
+  <div id="faixaUnidade" style="background:var(--azul2);color:#fff;border-radius:12px;padding:12px 14px;margin-bottom:14px;font-size:15px;line-height:1.45"></div>
   <div class="card">
     <h2>Locação de equipamento</h2>
     <div id="boxReserva" class="hide">
-      <label for="fMaquina">Qual máquina você está operando hoje?</label>
+      <label for="fMaquina">Em qual unidade você está atuando hoje?</label>
       <select id="fMaquina" onchange="maqSel = this.value; renderInfo(); checarData();"></select>
       <br><br>
     </div>
@@ -195,12 +196,12 @@ const OPERADORES = {
   joseeduardo: { nome:'José Eduardo', cliente:'CSN', unidade:'Taubaté/SP',     maquina:'taubate12',  equipamento:'Empilhadeira Contrabalançada Diesel 12 ton', tag:'SEM-TAG-6',  contrato:'CW2346893' },
   mario:       { nome:'Mário',        cliente:'CSN', unidade:'Taubaté/SP',     maquina:'taubate5',   equipamento:'Empilhadeira Contrabalançada GLP 4,5 ton',   tag:'EP-4391',    contrato:'CW2346893' },
   // ---- Minas Gerais ---- FALTA o nº do contrato
-  antonio:     { nome:'Antonio',      cliente:'CSN BID Consolidado', unidade:'Almoxarifado/MG', maquina:'mg_almoxarifado', equipamento:'Empilhadeira Cabinada Diesel 5 ton',   tag:'EP0051F',  contrato:'' },
-  gilvan:      { nome:'Gilvan',       cliente:'CSN', unidade:'Entreposto/MG',                   maquina:'mg_entreposto',   equipamento:'Empilhadeira Cabinada Diesel 2,5 ton', tag:'EP-K-127', contrato:'' },
+  antonio:     { nome:'Antonio',      cliente:'CSN BID Consolidado', unidade:'Casa de Pedra – Almoxarifado/MG', maquina:'mg_almoxarifado', equipamento:'Empilhadeira Cabinada Diesel 5 ton',   tag:'EP0051F',  contrato:'' },
+  gilvan:      { nome:'Gilvan',       cliente:'CSN', unidade:'Entreposto/MG',                   maquina:'mg_entreposto',   equipamento:'Empilhadeira Cabinada Diesel 2,5 ton', tag:'EP-0041F', contrato:'' },
   rafael:      { nome:'Rafael',       cliente:'CSN BID Consolidado', unidade:'Fernandinho/MG',  maquina:'mg_fernandinho',  equipamento:'Empilhadeira Cabinada Diesel 7 ton',   tag:'EP0052F',  contrato:'' },
   vanderlei:   { nome:'Vanderlei',    cliente:'CSN BID Consolidado', unidade:'Pires/MG',        maquina:'mg_pires',        equipamento:'Empilhadeira Cabinada Diesel 4 ton',   tag:'EP0049F',  contrato:'' },
   // ---- Reserva: Controlador de Operações; cobre a falta de qualquer operador de MG (só MG) ----
-  paulo:       { nome:'Paulo', funcao:'Controlador de Operações', reserva:'MG' }
+  paulo:       { nome:'Paulo', funcao:'Controlador de Operações', reserva:'livre' }   // reserva: escolhe a unidade/máquina em que está atuando no dia
 };
 const LOGO = 'data:image/jpeg;base64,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';
 const ATALHOS = ['DDS','Inspeção / checklist','Operação','Movimentação de material','Almoço','À disposição do cliente','Manutenção'];
@@ -217,7 +218,7 @@ let user = null, ultimoPdf = null, ultimoNome = '', ultimaLocal = null;
 /* ================= LOGIN ================= */
 document.getElementById('logoTopo').src = LOGO;
 const sel = document.getElementById('lgUser');
-sel.innerHTML = '<option value="">Selecione seu nome</option>' + Object.entries(OPERADORES).map(([k,o]) => `<option value="${k}">${o.nome}${o.reserva ? ' (reserva ' + o.reserva + ')' : ''}</option>`).join('');
+sel.innerHTML = '<option value="">Selecione seu nome</option>' + Object.entries(OPERADORES).map(([k,o]) => `<option value="${k}">${o.nome}${o.reserva ? ' (reserva)' : ''}</option>`).join('');
 
 async function entrar(){
   const u = sel.value, s = document.getElementById('lgSenha').value.trim(), er = document.getElementById('lgErro');
@@ -237,7 +238,7 @@ function brData(iso){ const [a,m,d] = iso.split('-'); return `${d}/${m}/${a}`; }
    A parte diária entra no bloco numerado DA MÁQUINA, com o nome do reserva como operador. */
 let maqSel = null;
 const ufDe = o => (o.unidade || '').slice(-2);
-function maquinasReserva(){ const u = OPERADORES[user]; return Object.entries(OPERADORES).filter(([k,o]) => !o.reserva && ufDe(o) === u.reserva); }
+function maquinasReserva(){ const u = OPERADORES[user]; return Object.entries(OPERADORES).filter(([k,o]) => !o.reserva && (u.reserva === 'livre' || ufDe(o) === u.reserva)).sort((a,b) => a[1].unidade.localeCompare(b[1].unidade)); }
 function dados(){
   const u = OPERADORES[user];
   if (!u.reserva) return u;
@@ -246,6 +247,8 @@ function dados(){
 }
 function renderInfo(){
   const o = dados();
+  document.getElementById('faixaUnidade').innerHTML =
+    `👤 <b>${o.nome}</b>${o.reservaDe ? ' <small>(reserva)</small>' : ''}<br>📍 Unidade: <b>${o.unidade}</b><br><small>${o.cliente} · ${o.tag || 'sem TAG'}</small>`;
   document.getElementById('infoFixa').innerHTML =
     `<b>Cliente</b><span>${o.cliente}</span><b>Unidade</b><span>${o.unidade}</span><b>Equipamento</b><span>${o.equipamento}</span>` +
     `<b>TAG</b><span>${o.tag || '—'}</span><b>Contrato</b><span>${o.contrato || '—'}</span><b>Operador</b><span>${nomeOperador(o)}</span>` +
@@ -260,7 +263,7 @@ function abrirForm(){
   if (u.reserva) {
     const lista = maquinasReserva();
     if (!maqSel || !lista.some(([k]) => k === maqSel)) maqSel = lista[0][0];
-    document.getElementById('fMaquina').innerHTML = lista.map(([k,o]) => `<option value="${k}" ${k===maqSel?'selected':''}>${o.tag} – ${o.unidade} (titular: ${o.nome})</option>`).join('');
+    document.getElementById('fMaquina').innerHTML = lista.map(([k,o]) => `<option value="${k}" ${k===maqSel?'selected':''}>${o.unidade} · ${o.tag} (titular: ${o.nome})</option>`).join('');
     box.classList.remove('hide');
   } else box.classList.add('hide');
   renderInfo();
@@ -412,7 +415,7 @@ async function enviar(){
     const chave = Date.now() + '_' + o.maquina + '_' + numero;
     const envio = compartilharArquivo(blob, ultimoNome, document.getElementById('okTitulo').textContent);
     ultimaChave = chave;
-    histSalvar({ chave, user, maquina:o.maquina, numero, data, nome:ultimoNome, operador:nomeOperador(o), unidade:o.unidade, criadoEm:new Date().toISOString(), enviado:false, blob })
+    histSalvar({ chave, user, maquina:o.maquina, numero, data, nome:ultimoNome, operador:nomeOperador(o), unidade:o.unidade, cliente:o.cliente, tag:o.tag, criadoEm:new Date().toISOString(), enviado:false, blob })
       .then(() => envio).then(ok => { if (ok) histMarcarEnviado(chave); });
   } catch(e) {
     err.textContent = 'Erro ao gerar o PDF: ' + e.message; err.classList.remove('hide');
@@ -482,7 +485,7 @@ async function abrirHistorico(){
         <div style="display:flex;justify-content:space-between;gap:8px;align-items:center">
           <label style="margin:0;display:flex;gap:10px;align-items:center;font-weight:400;flex:1">
             <input type="checkbox" class="hsel" data-mes="${k}" value="${i.chave}" onchange="atualizarSel()" style="width:24px;height:24px;flex:none">
-            <span><b>${brData(i.data)}</b> · Nº ${String(i.numero).padStart(6,'0')}<br><small style="color:#666">${i.operador} · ${i.unidade}</small></span>
+            <span><b>${brData(i.data)}</b> · Nº ${String(i.numero).padStart(6,'0')}<br><small style="color:#666">${i.cliente ? i.cliente + ' · ' : ''}<b>${i.unidade}</b><br>${i.operador}</small></span>
           </label>
           <span style="font-size:13px;font-weight:700;color:${i.enviado ? 'var(--verde)' : '#b45309'}">${i.enviado ? '✓ Enviada' : '⚠ Não enviada'}</span>
         </div>
@@ -515,23 +518,32 @@ async function exportarSelecionadas(){
   res.classList.remove('hide'); res.innerHTML = 'Montando o PDF…'; res.scrollIntoView({ behavior:'smooth', block:'center' });
   try {
     await carregarPdfLib();
-    const final = await PDFLib.PDFDocument.create();
-    for (const i of itens) {
-      const doc = await PDFLib.PDFDocument.load(await i.blob.arrayBuffer());
-      (await final.copyPages(doc, doc.getPageIndices())).forEach(p => final.addPage(p));
+    // separa automaticamente: um PDF por unidade (cada um em ordem do dia 1 ao 31)
+    const grupos = {};
+    itens.forEach(i => (grupos[i.unidade] = grupos[i.unidade] || []).push(i));
+    ultimoExport = [];
+    for (const [unidade, lista] of Object.entries(grupos).sort((a,b) => a[0].localeCompare(b[0]))) {
+      const final = await PDFLib.PDFDocument.create();
+      for (const i of lista) {
+        const doc = await PDFLib.PDFDocument.load(await i.blob.arrayBuffer());
+        (await final.copyPages(doc, doc.getPageIndices())).forEach(p => final.addPage(p));
+      }
+      const blob = new Blob([await final.save()], { type:'application/pdf' });
+      const meses = [...new Set(lista.map(i => i.data.slice(0,7)))];
+      const [a, m] = meses[0].split('-');
+      const periodo = meses.length === 1 ? `${MESES[+m-1]} ${a}` : `${brData(lista[0].data).replace(/\//g,'.')} a ${brData(lista[lista.length-1].data).replace(/\//g,'.')}`;
+      const nome = `Partes Diarias ${periodo} - ${unidade.replace(/[\\/:*?"<>|]/g, '-')}.pdf`;
+      ultimoExport.push({ blob, nome, unidade, cliente:lista[0].cliente || '', qtd:lista.length, de:lista[0].data, ate:lista[lista.length-1].data });
     }
-    const blob = new Blob([await final.save()], { type:'application/pdf' });
-    const meses = [...new Set(itens.map(i => i.data.slice(0,7)))];
-    const [a, m] = meses[0].split('-');
-    const quem = [...new Set(itens.map(i => i.unidade))].join(' + ').replace(/[\\/:*?"<>|]/g, '-');
-    const nome = (meses.length === 1 ? `Partes Diarias ${MESES[+m-1]} ${a}` : `Partes Diarias ${brData(itens[0].data).replace(/\//g,'.')} a ${brData(itens[itens.length-1].data).replace(/\//g,'.')}`) + ` - ${quem}.pdf`;
-    ultimoExport = { blob, nome };
-    baixarBlob(blob, nome);
-    res.innerHTML = `<b>✓ PDF único gerado:</b> ${itens.length} partes diárias, de ${brData(itens[0].data)} a ${brData(itens[itens.length-1].data)}.<br><small>${nome}</small>
-      <div class="row" style="margin-top:10px">
-        <div><button class="btn prim" style="background:#25d366;padding:11px;font-size:15px" onclick="compartilharArquivo(ultimoExport.blob, ultimoExport.nome, 'Partes diárias')">Enviar no WhatsApp</button></div>
-        <div><button class="btn sec" style="margin:0;padding:11px;font-size:15px" onclick="baixarBlob(ultimoExport.blob, ultimoExport.nome)">Baixar de novo</button></div>
-      </div>`;
+    for (const [n, e] of ultimoExport.entries()) { setTimeout(() => baixarBlob(e.blob, e.nome), n * 700); }
+    res.innerHTML = `<b>✓ ${ultimoExport.length === 1 ? 'PDF gerado' : ultimoExport.length + ' PDFs gerados, um por unidade'}</b>` +
+      ultimoExport.map((e, n) => `<div class="linha" style="margin-top:10px">
+        <b>${e.unidade}</b>${e.cliente ? ' <small style="color:#666">· ' + e.cliente + '</small>' : ''}<br>
+        <small>${e.qtd} partes diárias, de ${brData(e.de)} a ${brData(e.ate)}<br>${e.nome}</small>
+        <div class="row" style="margin-top:8px">
+          <div><button class="btn prim" style="background:#25d366;padding:10px;font-size:14px" onclick="compartilharArquivo(ultimoExport[${n}].blob, ultimoExport[${n}].nome, 'Partes diárias ${e.unidade}')">Enviar no WhatsApp</button></div>
+          <div><button class="btn sec" style="margin:0;padding:10px;font-size:14px" onclick="baixarBlob(ultimoExport[${n}].blob, ultimoExport[${n}].nome)">Baixar de novo</button></div>
+        </div></div>`).join('');
   } catch(e) {
     res.innerHTML = '<span style="color:var(--verm)">Não foi possível montar o PDF: ' + e.message + '</span>';
   }
