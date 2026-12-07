@@ -132,6 +132,18 @@
 
   <div id="erroEnvio" class="aviso erro hide"></div>
   <button class="btn prim" id="btnEnviar" onclick="enviar()" style="background:#25d366">Salvar em PDF e enviar no WhatsApp</button>
+  <button class="btn sec" style="margin-top:12px" onclick="abrirHistorico()">📁 Minhas partes diárias (histórico)</button>
+  <br>
+</main>
+
+<!-- HISTÓRICO (fica guardado neste celular) -->
+<main id="telaHist" class="hide">
+  <div class="card">
+    <h2>Minhas partes diárias</h2>
+    <div class="tot" style="margin-top:0">Toda parte diária salva fica guardada aqui, por mês. Se você esqueceu de enviar, é só tocar em <b>Enviar no WhatsApp</b>.</div>
+  </div>
+  <div id="listaHist"></div>
+  <button class="btn prim" onclick="novaParte()">Voltar para a parte diária</button>
   <br>
 </main>
 
@@ -146,6 +158,7 @@
   <button class="btn prim" id="btnCompartilhar" onclick="compartilhar()" style="background:#25d366">Enviar de novo no WhatsApp</button>
   <button class="btn sec" onclick="baixarDeNovo()">Baixar o PDF de novo</button>
   <button class="btn prim" style="margin-top:10px" onclick="novaParte()">Nova parte diária</button>
+  <button class="btn sec" style="margin-top:10px" onclick="abrirHistorico()">📁 Minhas partes diárias (histórico)</button>
 </main>
 
 <script>
@@ -208,7 +221,7 @@ async function entrar(){
   user = u; ls.set('pd_user', u); abrirForm();
 }
 function sair(){ user = null; ls.set('pd_user', null); mostrar('telaLogin'); document.getElementById('btnSair').classList.add('hide'); document.getElementById('lgSenha').value=''; }
-function mostrar(id){ ['telaLogin','telaForm','telaOk'].forEach(t => document.getElementById(t).classList.toggle('hide', t !== id)); window.scrollTo(0,0); }
+function mostrar(id){ ['telaLogin','telaForm','telaOk','telaHist'].forEach(t => document.getElementById(t).classList.toggle('hide', t !== id)); window.scrollTo(0,0); }
 
 /* ================= FORMULÁRIO ================= */
 function hojeISO(){ const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0,10); }
@@ -388,7 +401,13 @@ async function enviar(){
     document.getElementById('okTitulo').textContent = `Parte diária Nº ${String(numero).padStart(6,'0')} gerada`;
     document.getElementById('okTexto').innerHTML = `${o.nome} · ${brData(data)}<br>PDF <b>${ultimoNome}</b><br><small>Escolha o <b>WhatsApp</b> e mande no grupo da operação. Se o WhatsApp não abriu, toque em <b>Enviar de novo no WhatsApp</b>.</small>`;
     mostrar('telaOk');
-    compartilhar();   // já abre o WhatsApp com o PDF anexado
+    // abre o WhatsApp primeiro (precisa ser logo após o toque) e guarda no histórico em seguida
+    const blob = ultimoPdf.output('blob');
+    const chave = Date.now() + '_' + o.maquina + '_' + numero;
+    const envio = compartilharArquivo(blob, ultimoNome, document.getElementById('okTitulo').textContent);
+    ultimaChave = chave;
+    histSalvar({ chave, user, maquina:o.maquina, numero, data, nome:ultimoNome, operador:nomeOperador(o), unidade:o.unidade, criadoEm:new Date().toISOString(), enviado:false, blob })
+      .then(() => envio).then(ok => { if (ok) histMarcarEnviado(chave); });
   } catch(e) {
     err.textContent = 'Erro ao gerar o PDF: ' + e.message; err.classList.remove('hide');
   } finally { btn.disabled = false; btn.textContent = 'Salvar em PDF e enviar no WhatsApp'; }
@@ -397,16 +416,75 @@ function baixarDeNovo(){ if (ultimoPdf) ultimoPdf.save(ultimoNome); }
 // No teste, o operador manda o PDF pelo WhatsApp (grupo da operação). Na versão final, ele vai direto para a nuvem do OPER.
 async function compartilhar(){
   if (!ultimoPdf) return;
-  const arq = new File([ultimoPdf.output('blob')], ultimoNome, { type:'application/pdf' });
-  if (navigator.canShare && navigator.canShare({ files:[arq] })) {
-    try { await navigator.share({ files:[arq], title:'Parte Diária Digital', text:document.getElementById('okTitulo').textContent }); }
-    catch(e) { /* operador cancelou */ }
-  } else {
-    alert('Este aparelho não permite enviar direto. O PDF foi baixado: abra o WhatsApp e anexe o arquivo ' + ultimoNome + '.');
-    baixarDeNovo();
-  }
+  const ok = await compartilharArquivo(ultimoPdf.output('blob'), ultimoNome, document.getElementById('okTitulo').textContent);
+  if (ok && ultimaChave) histMarcarEnviado(ultimaChave);
 }
+// Abre a tela de compartilhar do celular com o PDF. Devolve true se o operador escolheu para onde enviar.
+async function compartilharArquivo(blob, nome, texto){
+  const arq = new File([blob], nome, { type:'application/pdf' });
+  if (navigator.canShare && navigator.canShare({ files:[arq] })) {
+    try { await navigator.share({ files:[arq], title:'Parte Diária Digital', text:texto }); return true; }
+    catch(e) { return false; /* operador cancelou */ }
+  }
+  alert('Este aparelho não permite enviar direto. O PDF foi baixado: abra o WhatsApp e anexe o arquivo ' + nome + '.');
+  baixarBlob(blob, nome); return false;
+}
+function baixarBlob(blob, nome){ const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
 function novaParte(){ abrirForm(); }
+
+/* ================= HISTÓRICO (guardado no próprio celular, IndexedDB) =================
+   Cada parte diária gerada fica salva aqui, mesmo que o operador feche o app sem enviar.
+   Na versão final, o histórico passa a ficar na nuvem. */
+let ultimaChave = null, histCache = {};
+function histDB(){
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('parte_diaria', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('pdfs', { keyPath:'chave' });
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+}
+async function histSalvar(item){
+  try { const db = await histDB(); await new Promise((res, rej) => { const t = db.transaction('pdfs','readwrite'); t.objectStore('pdfs').put(item); t.oncomplete = res; t.onerror = () => rej(t.error); }); }
+  catch(e) { console.warn('Não foi possível guardar no histórico', e); }
+}
+async function histListar(){
+  try { const db = await histDB(); return await new Promise((res, rej) => { const r = db.transaction('pdfs').objectStore('pdfs').getAll(); r.onsuccess = () => res(r.result || []); r.onerror = () => rej(r.error); }); }
+  catch(e) { return []; }
+}
+async function histMarcarEnviado(chave){
+  try { const db = await histDB(); const st = db.transaction('pdfs','readwrite').objectStore('pdfs'); const r = st.get(chave);
+    r.onsuccess = () => { if (r.result) { r.result.enviado = true; r.result.enviadoEm = new Date().toISOString(); st.put(r.result); } }; } catch(e) {}
+}
+const MESES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+async function abrirHistorico(){
+  mostrar('telaHist');
+  const lista = document.getElementById('listaHist');
+  lista.innerHTML = '<div class="card">Carregando…</div>';
+  const itens = (await histListar()).filter(i => i.user === user).sort((a,b) => b.data.localeCompare(a.data) || b.numero - a.numero);
+  histCache = {}; itens.forEach(i => histCache[i.chave] = i);
+  if (!itens.length) { lista.innerHTML = '<div class="card">Nenhuma parte diária salva neste celular ainda.</div>'; return; }
+  const porMes = {};
+  itens.forEach(i => { const k = i.data.slice(0,7); (porMes[k] = porMes[k] || []).push(i); });
+  lista.innerHTML = Object.entries(porMes).map(([k, arr]) => {
+    const [a, m] = k.split('-');
+    return `<div class="card"><h2>${MESES[+m-1]} de ${a} <small style="font-weight:400;color:#777">(${arr.length})</small></h2>` +
+      arr.map(i => `<div class="linha">
+        <div style="display:flex;justify-content:space-between;gap:8px;align-items:center">
+          <div><b>${brData(i.data)}</b> · Nº ${String(i.numero).padStart(6,'0')}<br><small style="color:#666">${i.operador} · ${i.unidade}</small></div>
+          <span style="font-size:13px;font-weight:700;color:${i.enviado ? 'var(--verde)' : '#b45309'}">${i.enviado ? '✓ Enviada' : '⚠ Não enviada'}</span>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <div><button class="btn prim" style="background:#25d366;padding:11px;font-size:15px" onclick="histEnviar('${i.chave}')">Enviar no WhatsApp</button></div>
+          <div><button class="btn sec" style="margin:0;padding:11px;font-size:15px" onclick="histBaixar('${i.chave}')">Baixar PDF</button></div>
+        </div></div>`).join('') + '</div>';
+  }).join('');
+}
+async function histEnviar(chave){
+  const i = histCache[chave]; if (!i) return;
+  const ok = await compartilharArquivo(i.blob, i.nome, `Parte diária Nº ${String(i.numero).padStart(6,'0')} · ${brData(i.data)}`);
+  if (ok) { await histMarcarEnviado(chave); abrirHistorico(); }
+}
+function histBaixar(chave){ const i = histCache[chave]; if (i) baixarBlob(i.blob, i.nome); }
 
 /* ================= PDF NO LAYOUT DO RDO KWAY R2 ================= */
 function gerarPdf(r){
