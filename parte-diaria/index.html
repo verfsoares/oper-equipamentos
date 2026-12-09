@@ -314,18 +314,21 @@ function abrirForm(){
 /* ================= RASCUNHOS: salvar agora, gestor assina depois ================= */
 let rascunhoAtual = null;
 function rascAcao(modo, fn){ return histDB().then(db => new Promise((res, rej) => { const t = db.transaction('rascunhos', modo); const r = fn(t.objectStore('rascunhos')); t.oncomplete = () => res(r && r.result); t.onerror = () => rej(t.error); })); }
-// só as que ainda esperam o gestor (as finalizadas ficam guardadas, marcadas como finalizadas, e nunca são apagadas)
-const rascListar = () => rascAcao('readonly', st => st.getAll()).then(l => (l || []).filter(r => r.user === user && !r.finalizado).sort((a,b) => a.data.localeCompare(b.data))).catch(() => []);
-async function mostrarPendentes(){
-  const box = document.getElementById('boxPendentes'), lista = await rascListar();
-  if (!lista.length) { box.innerHTML = ''; return; }
-  box.innerHTML = `<div class="card" style="border:2px solid #f5b400;background:#fff8e6">
-    <h2 style="color:#7a4b00">⏳ Aguardando assinatura do gestor (${lista.length})</h2>` +
-    lista.map(r => `<div class="linha" style="background:#fff">
-      <b>${brData(r.data)}</b> · ${r.unidade}<br><small style="color:#666">Salva em ${new Date(r.salvoEm).toLocaleString('pt-BR')}</small>
-      <button class="btn prim" style="margin-top:8px;padding:10px;font-size:14px" onclick="abrirRascunho('${r.id}')">✍ Abrir para o gestor assinar</button>
-      </div>`).join('') + '</div>';
+// Pendentes = dias salvos que AINDA não viraram parte diária assinada.
+// Regras: um dia só por máquina (se salvou várias vezes, vale a última); se aquele dia já foi gerado e assinado, não é pendente.
+// Nada é apagado: os salvamentos repetidos ou já resolvidos continuam guardados, só não aparecem.
+async function rascListar(){
+  try {
+    const todos = (await rascAcao('readonly', st => st.getAll())) || [];
+    const geradas = new Set((await histListar()).filter(i => i.user === user).map(i => i.maquina + '|' + i.data));
+    const porDia = {};
+    todos.filter(r => r.user === user && !r.finalizado && !geradas.has(r.maquina + '|' + r.data))
+      .forEach(r => { const k = r.maquina + '|' + r.data; if (!porDia[k] || r.salvoEm > porDia[k].salvoEm) porDia[k] = r; });
+    return Object.values(porDia).sort((a,b) => a.data.localeCompare(b.data));
+  } catch(e) { return []; }
 }
+// (o quadro de pendentes no topo foi retirado: as pendentes aparecem só no histórico, com "COLHER ASSINATURA")
+function mostrarPendentes(){ document.getElementById('boxPendentes').innerHTML = ''; }
 async function salvarRascunho(){
   const err = document.getElementById('erroEnvio'), data = document.getElementById('fData').value, falhas = [];
   if (!data || data > hojeISO()) falhas.push('Escolha uma data válida (hoje ou um dia anterior).');
@@ -333,8 +336,10 @@ async function salvarRascunho(){
   if (falhas.length) { err.innerHTML = falhas.join('<br>'); err.classList.remove('hide'); err.scrollIntoView({behavior:'smooth', block:'center'}); return; }
   err.classList.add('hide');
   const o = dados();
+  // mesmo dia e mesma máquina = o mesmo registro (salvar de novo atualiza, não cria outro)
+  const mesmoDia = rascunhoAtual ? null : (await rascListar()).find(x => x.maquina === o.maquina && x.data === data);
   const r = {
-    id: rascunhoAtual || ('r' + Date.now()), user, maqSel, maquina:o.maquina, unidade:o.unidade, cliente:o.cliente, operador:nomeOperador(o), data, salvoEm:new Date().toISOString(),
+    id: rascunhoAtual || (mesmoDia && mesmoDia.id) || ('r' + Date.now()), user, maqSel, maquina:o.maquina, unidade:o.unidade, cliente:o.cliente, operador:nomeOperador(o), data, salvoEm:new Date().toISOString(),
     manha: document.querySelector('input[name=manha]:checked').value, tarde: document.querySelector('input[name=tarde]:checked').value,
     situacao: document.querySelector('input[name=situacao]:checked').value,
     almIni: document.getElementById('fAlmIni').value, almFim: document.getElementById('fAlmFim').value,
@@ -510,10 +515,10 @@ async function enviar(){
     const chave = Date.now() + '_' + o.maquina + '_' + numero;
     const envio = compartilharArquivo(blob, ultimoNome, document.getElementById('okTitulo').textContent);
     ultimaChave = chave;
-    if (rascunhoAtual) {   // não apaga: marca o rascunho como finalizado e liga ao PDF gerado
-      const id = rascunhoAtual; rascunhoAtual = null;
-      rascAcao('readwrite', st => { const g = st.get(id); g.onsuccess = () => { if (g.result) { g.result.finalizado = true; g.result.finalizadoEm = new Date().toISOString(); g.result.chavePdf = chave; st.put(g.result); } }; }).catch(() => {});
-    }
+    // não apaga: os salvamentos deste dia/máquina ficam marcados como finalizados e ligados ao PDF gerado
+    rascunhoAtual = null;
+    rascAcao('readwrite', st => { const g = st.getAll(); g.onsuccess = () => (g.result || []).filter(x => x.user === user && x.maquina === o.maquina && x.data === data && !x.finalizado)
+      .forEach(x => { x.finalizado = true; x.finalizadoEm = new Date().toISOString(); x.chavePdf = chave; st.put(x); }); }).catch(() => {});
     histSalvar({ chave, user, maquina:o.maquina, numero, data, nome:ultimoNome, operador:nomeOperador(o), unidade:o.unidade, cliente:o.cliente, tag:o.tag, criadoEm:new Date().toISOString(), enviado:false, blob })
       .then(() => envio).then(ok => { if (ok) histMarcarEnviado(chave); });
   } catch(e) {
