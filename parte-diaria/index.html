@@ -31,6 +31,17 @@
   .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
   .chips button{border:1px solid var(--azul2);background:#fff;color:var(--azul2);border-radius:999px;padding:6px 11px;font-size:14px}
   .chips button.on{background:var(--azul2);color:#fff}
+  .tabHist{width:100%;border-collapse:collapse;font-size:14px;table-layout:fixed}
+  .tabHist th{font-size:11px;text-align:left;color:#1d2733;padding:6px 2px;border-bottom:2px solid var(--borda)}
+  .tabHist td{padding:8px 2px;border-bottom:1px solid var(--borda);vertical-align:middle;overflow-wrap:anywhere}
+  .tabHist td small{display:block;color:#777;font-size:10.5px;line-height:1.3}
+  .tabHist input[type=checkbox]{width:22px;height:22px;margin:0}
+  .tabHist tr.pend td{background:#fff8e6}
+  .tabHist .sim{color:var(--verde);font-weight:700}
+  .tabHist .nao{color:#b45309;font-weight:700}
+  .tabHist .acao{border:1px solid var(--azul2);background:#fff;color:var(--azul2);border-radius:8px;padding:6px 3px;font-size:10.5px;font-weight:800;margin:2px 0;display:block;width:100%;line-height:1.2}
+  .tabHist .acao.colher{background:#f5b400;border-color:#f5b400;color:#3b2a00;font-size:9.5px;padding:7px 2px;letter-spacing:-.2px}
+  .tabHist .acao.enviar{background:#25d366;border-color:#25d366;color:#fff}
   .chips button.on::before{content:'✓ '}
   .rm{background:none;border:none;color:var(--verm);font-size:14px;padding:6px 0;margin-top:6px}
   .btn{display:block;width:100%;border:none;border-radius:12px;padding:15px;font-size:17px;font-weight:700;cursor:pointer}
@@ -150,8 +161,11 @@
   <div id="listaHist"></div>
   <div id="barraExport" class="card hide" style="position:sticky;bottom:8px;border-color:var(--azul2)">
     <div id="contaSel" style="font-weight:700;margin-bottom:8px"></div>
-    <button class="btn prim" style="background:var(--azul2)" onclick="exportarSelecionadas()">📄 Exportar selecionadas em PDF único</button>
-    <div class="tot">O PDF sai em ordem de data: dia 1, dia 2, dia 3… até o fim do mês.</div>
+    <button class="btn prim hide" id="btColher" style="background:#f5b400;color:#3b2a00;margin-bottom:8px" onclick="colherSelecionada()">✍ Colher assinatura do gestor</button>
+    <div id="boxExportar">
+      <button class="btn prim" style="background:var(--azul2)" onclick="exportarSelecionadas()">📄 Exportar selecionadas em PDF único</button>
+      <div class="tot">O PDF sai em ordem de data: dia 1, dia 2, dia 3… até o fim do mês.</div>
+    </div>
   </div>
   <div id="resultadoExport" class="card hide"></div>
   <button class="btn prim" onclick="novaParte()">Voltar para a parte diária</button>
@@ -577,22 +591,21 @@ async function abrirHistorico(){
          <div><button class="btn sec" style="margin:0;padding:10px;font-size:14px" onclick="selMes('${k}', true)">☑ Selecionar o mês todo</button></div>
          <div><button class="btn sec" style="margin:0;padding:10px;font-size:14px" onclick="selMes('${k}', true); exportarSelecionadas()">📄 Exportar o mês</button></div>
        </div>` +
-      arr.map(i => i.pendente ? `<div class="linha" style="border:2px solid #f5b400;background:#fff8e6">
-        <div><b>${brData(i.data)}</b> · <small style="color:#8a4b00;font-weight:700">aguardando o gestor</small><br><small style="color:#666">${i.cliente ? i.cliente + ' · ' : ''}<b>${i.unidade}</b><br>${i.operador} · salva em ${new Date(i.salvoEm).toLocaleString('pt-BR')}</small></div>
-        ${colunas(false, false)}
-        <button class="btn prim" style="margin-top:10px;padding:11px;font-size:15px" onclick="abrirRascunho('${i.id}')">✍ Abrir para o gestor assinar</button>
-        </div>` : `<div class="linha">
-        <div style="display:flex;gap:10px;align-items:flex-start">
-          <label style="margin:0;display:flex;gap:10px;align-items:flex-start;font-weight:400;flex:1">
-            <input type="checkbox" class="hsel" data-mes="${k}" value="${i.chave}" onchange="atualizarSel()" style="width:24px;height:24px;flex:none;margin-top:2px">
-            <span><b>${brData(i.data)}</b> · Nº ${String(i.numero).padStart(6,'0')}<br><small style="color:#666">${i.cliente ? i.cliente + ' · ' : ''}<b>${i.unidade}</b><br>${i.operador}</small></span>
-          </label>
-        </div>
-        ${colunas(true, i.enviado)}
-        <div class="row" style="margin-top:10px">
-          <div><button class="btn prim" style="background:#25d366;padding:11px;font-size:15px" onclick="histEnviar('${i.chave}')">Enviar no WhatsApp</button></div>
-          <div><button class="btn sec" style="margin:0;padding:11px;font-size:15px" onclick="histBaixar('${i.chave}')">Baixar PDF</button></div>
-        </div></div>`).join('') + '</div>';
+      `<table class="tabHist"><colgroup><col style="width:30px"><col><col style="width:60px"><col style="width:54px"><col style="width:84px"></colgroup>
+        <thead><tr><th></th><th>DIA</th><th>ASSINADA</th><th>ENVIADA</th><th></th></tr></thead><tbody>` +
+      // dentro do mês, em ordem do dia 1 ao 31
+      arr.slice().sort((x,y) => x.data.localeCompare(y.data) || (x.numero || 0) - (y.numero || 0)).map(i => {
+        const dia = i.data.slice(8,10) + '/' + MESES[+i.data.slice(5,7)-1].slice(0,3).toLowerCase();
+        const sn = ok => `<span class="${ok ? 'sim' : 'nao'}">${ok ? 'Sim' : 'Não'}</span>`;
+        return i.pendente
+          ? `<tr class="pend"><td><input type="checkbox" class="hselP" value="${i.id}" onchange="atualizarSel()"></td>
+              <td><b>${dia}</b><small>${i.unidade}</small></td><td>${sn(false)}</td><td>${sn(false)}</td>
+              <td><button class="acao colher" onclick="abrirRascunho('${i.id}')">COLHER<br>ASSINATURA</button></td></tr>`
+          : `<tr><td><input type="checkbox" class="hsel" data-mes="${k}" value="${i.chave}" onchange="atualizarSel()"></td>
+              <td><b>${dia}</b><small>Nº ${String(i.numero).padStart(6,'0')} · ${i.unidade}</small></td><td>${sn(true)}</td><td>${sn(i.enviado)}</td>
+              <td><button class="acao ${i.enviado ? '' : 'enviar'}" onclick="histEnviar('${i.chave}')">${i.enviado ? 'REENVIAR' : 'ENVIAR'}</button>
+                  <button class="acao" onclick="histBaixar('${i.chave}')">PDF</button></td></tr>`;
+      }).join('') + '</tbody></table></div>';
   }).join('');
   atualizarSel();
 }
@@ -600,10 +613,23 @@ async function abrirHistorico(){
 /* ---- Seleção e exportação em PDF único, em ordem do dia 1 ao 31 ---- */
 function selecionadas(){ return [...document.querySelectorAll('.hsel:checked')].map(c => histCache[c.value]).filter(Boolean); }
 function selMes(mes, marcar){ document.querySelectorAll(`.hsel[data-mes="${mes}"]`).forEach(c => c.checked = marcar); atualizarSel(); }
+function pendentesSel(){ return [...document.querySelectorAll('.hselP:checked')].map(c => c.value); }
 function atualizarSel(){
-  const n = selecionadas().length, barra = document.getElementById('barraExport');
-  barra.classList.toggle('hide', n === 0);
-  document.getElementById('contaSel').textContent = n + (n === 1 ? ' parte diária selecionada' : ' partes diárias selecionadas');
+  const n = selecionadas().length, p = pendentesSel().length, barra = document.getElementById('barraExport');
+  barra.classList.toggle('hide', n + p === 0);
+  const partes = [];
+  if (n) partes.push(n + (n === 1 ? ' assinada' : ' assinadas'));
+  if (p) partes.push(p + (p === 1 ? ' aguardando o gestor' : ' aguardando o gestor'));
+  document.getElementById('contaSel').textContent = 'Selecionadas: ' + partes.join(' · ');
+  document.getElementById('btColher').classList.toggle('hide', p === 0);
+  document.getElementById('btColher').textContent = p > 1 ? `✍ Colher assinatura do gestor (começando pela mais antiga)` : '✍ Colher assinatura do gestor';
+  document.getElementById('boxExportar').classList.toggle('hide', n === 0);
+}
+// abre a pendente selecionada (se marcar várias, começa pela mais antiga)
+async function colherSelecionada(){
+  const ids = pendentesSel(); if (!ids.length) return;
+  const lista = (await rascListar()).filter(r => ids.includes(r.id));
+  if (lista.length) abrirRascunho(lista[0].id);
 }
 function carregarPdfLib(){
   if (window.PDFLib) return Promise.resolve();
