@@ -75,6 +75,8 @@
 <!-- FORMULÁRIO -->
 <main id="telaForm" class="hide">
   <div id="faixaUnidade" style="background:var(--azul2);color:#fff;border-radius:12px;padding:12px 14px;margin-bottom:14px;font-size:15px;line-height:1.45"></div>
+  <div id="boxPendentes"></div>
+  <div id="avisoRascunho" class="aviso hide"></div>
   <div class="card">
     <h2>Locação de equipamento</h2>
     <div id="boxReserva" class="hide">
@@ -133,6 +135,8 @@
 
   <div id="erroEnvio" class="aviso erro hide"></div>
   <button class="btn prim" id="btnEnviar" onclick="enviar()" style="background:#25d366">Salvar em PDF e enviar no WhatsApp</button>
+  <button class="btn sec" style="margin-top:12px;border:2px dashed #f5b400;background:#fff8e6;color:#7a4b00" onclick="salvarRascunho()">💾 Salvar e pegar a assinatura do gestor depois</button>
+  <div class="tot" style="text-align:center">Use quando o gestor não estiver no local. Depois é só abrir, pedir a assinatura e enviar.</div>
   <button class="btn sec" style="margin-top:12px" onclick="abrirHistorico()">📁 Minhas partes diárias (histórico)</button>
   <br>
 </main>
@@ -283,6 +287,72 @@ function abrirForm(){
   // pega a localização já na abertura, para o botão final abrir o WhatsApp na hora (sem espera)
   localizacao().then(l => { ultimaLocal = l; });
   checarData(); calcHor(); calcTrab();
+  rascunhoAtual = null; document.getElementById('avisoRascunho').classList.add('hide');
+  mostrarPendentes();
+}
+
+/* ================= RASCUNHOS: salvar agora, gestor assina depois ================= */
+let rascunhoAtual = null;
+function rascAcao(modo, fn){ return histDB().then(db => new Promise((res, rej) => { const t = db.transaction('rascunhos', modo); const r = fn(t.objectStore('rascunhos')); t.oncomplete = () => res(r && r.result); t.onerror = () => rej(t.error); })); }
+const rascListar = () => rascAcao('readonly', st => st.getAll()).then(l => (l || []).filter(r => r.user === user).sort((a,b) => a.data.localeCompare(b.data))).catch(() => []);
+async function mostrarPendentes(){
+  const box = document.getElementById('boxPendentes'), lista = await rascListar();
+  if (!lista.length) { box.innerHTML = ''; return; }
+  box.innerHTML = `<div class="card" style="border:2px solid #f5b400;background:#fff8e6">
+    <h2 style="color:#7a4b00">⏳ Aguardando assinatura do gestor (${lista.length})</h2>` +
+    lista.map(r => `<div class="linha" style="background:#fff">
+      <b>${brData(r.data)}</b> · ${r.unidade}<br><small style="color:#666">Salva em ${new Date(r.salvoEm).toLocaleString('pt-BR')}</small>
+      <div class="row" style="margin-top:8px">
+        <div><button class="btn prim" style="padding:10px;font-size:14px" onclick="abrirRascunho('${r.id}')">Abrir para o gestor assinar</button></div>
+        <div><button class="btn sec" style="margin:0;padding:10px;font-size:14px;color:var(--verm)" onclick="excluirRascunho('${r.id}')">Excluir</button></div>
+      </div></div>`).join('') + '</div>';
+}
+async function salvarRascunho(){
+  const err = document.getElementById('erroEnvio'), data = document.getElementById('fData').value, falhas = [];
+  if (!data || data > hojeISO()) falhas.push('Escolha uma data válida (hoje ou um dia anterior).');
+  if (!getLinhas().some(l => l.ini && l.fim)) falhas.push('Preencha pelo menos um horário de trabalho.');
+  if (falhas.length) { err.innerHTML = falhas.join('<br>'); err.classList.remove('hide'); err.scrollIntoView({behavior:'smooth', block:'center'}); return; }
+  err.classList.add('hide');
+  const o = dados();
+  const r = {
+    id: rascunhoAtual || ('r' + Date.now()), user, maqSel, maquina:o.maquina, unidade:o.unidade, data, salvoEm:new Date().toISOString(),
+    manha: document.querySelector('input[name=manha]:checked').value, tarde: document.querySelector('input[name=tarde]:checked').value,
+    situacao: document.querySelector('input[name=situacao]:checked').value,
+    almIni: document.getElementById('fAlmIni').value, almFim: document.getElementById('fAlmFim').value,
+    horIni: document.getElementById('fHorIni').value, horFim: document.getElementById('fHorFim').value,
+    abast: document.getElementById('fAbast').value, gestor: document.getElementById('fGestor').value, linhas: getLinhas(),
+    sigOp: sigs.op.vazia ? null : sigs.op.c.toDataURL('image/png'), sigOpEm: sigs.op.em ? sigs.op.em.toISOString() : null,
+    sigGe: sigs.ge.vazia ? null : sigs.ge.c.toDataURL('image/png'), sigGeEm: sigs.ge.em ? sigs.ge.em.toISOString() : null
+  };
+  try { await rascAcao('readwrite', st => st.put(r)); }
+  catch(e) { err.textContent = 'Não foi possível salvar neste celular: ' + e.message; err.classList.remove('hide'); return; }
+  abrirForm();
+  const av = document.getElementById('avisoRascunho');
+  av.innerHTML = `✅ Parte diária de <b>${brData(data)}</b> salva. Quando o gestor estiver no local, toque em <b>Abrir para o gestor assinar</b>.`;
+  av.className = 'aviso'; av.style.background = '#e8f6ee'; av.style.borderColor = '#9fd8b6'; av.style.color = '#14532d';
+}
+async function abrirRascunho(id){
+  const r = (await rascListar()).find(x => x.id === id); if (!r) return;
+  if (r.maqSel) maqSel = r.maqSel;
+  abrirForm();
+  rascunhoAtual = r.id;
+  document.getElementById('fData').value = r.data;
+  [['manha', r.manha], ['tarde', r.tarde], ['situacao', r.situacao]].forEach(([n, v]) => { const el = document.querySelector(`input[name=${n}][value="${v}"]`); if (el) el.checked = true; });
+  ['AlmIni','AlmFim','HorIni','HorFim','Abast','Gestor'].forEach(k => document.getElementById('f' + k).value = r[k.charAt(0).toLowerCase() + k.slice(1)] || '');
+  document.getElementById('linhas').innerHTML = ''; r.linhas.forEach(l => addLinha(l.ini, l.fim, l.desc));
+  if (r.sigOp) await restaurarSig('op', r.sigOp, r.sigOpEm);
+  if (r.sigGe) await restaurarSig('ge', r.sigGe, r.sigGeEm);
+  checarData(); calcHor(); calcTrab();
+  document.getElementById('boxPendentes').innerHTML = '';
+  const av = document.getElementById('avisoRascunho');
+  av.style.cssText = ''; av.className = 'aviso';
+  av.innerHTML = `📝 Você está finalizando a parte diária de <b>${brData(r.data)}</b>. Confira os dados, peça ao <b>gestor para assinar</b> e toque em <b>Salvar em PDF e enviar no WhatsApp</b>.`;
+  document.getElementById('sigGe').scrollIntoView({ behavior:'smooth', block:'center' });
+}
+async function excluirRascunho(id){
+  if (!confirm('Excluir esta parte diária salva? Ela não poderá ser recuperada.')) return;
+  await rascAcao('readwrite', st => st.delete(id)).catch(() => {});
+  mostrarPendentes();
 }
 
 function proximoNumero(){ return ls.get('pd_seq_' + dados().maquina, 0) + 1; }
@@ -330,7 +400,7 @@ function addLinha(ini='', fim='', desc=''){
   document.getElementById('linhas').appendChild(d); calcTrab();
 }
 function minutos(h){ if(!h) return null; const [a,b] = h.split(':').map(Number); return a*60+b; }
-function getLinhas(){ return [...document.querySelectorAll('.linha')].map(d => ({ ini:d.querySelector('.lIni').value, fim:d.querySelector('.lFim').value, desc:d.querySelector('.lDesc').value.trim() })).filter(l => l.ini || l.fim || l.desc); }
+function getLinhas(){ return [...document.querySelectorAll('#linhas .linha')].map(d => ({ ini:d.querySelector('.lIni').value, fim:d.querySelector('.lFim').value, desc:d.querySelector('.lDesc').value.trim() })).filter(l => l.ini || l.fim || l.desc); }
 function calcTrab(){
   let tot = 0;
   getLinhas().forEach(l => { const a = minutos(l.ini), b = minutos(l.fim); if (a!=null && b!=null && b>a && !/almo/i.test(l.desc)) tot += b-a; });
@@ -348,7 +418,7 @@ function prepSig(key, id, stId, msg){
   let des = false;
   const pos = e => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   c.addEventListener('pointerdown', e => { des = true; c.setPointerCapture(e.pointerId); const [x,y] = pos(e); ctx.beginPath(); ctx.moveTo(x,y); });
-  c.addEventListener('pointermove', e => { if(!des) return; const [x,y] = pos(e); ctx.lineTo(x,y); ctx.stroke(); if (s.vazia){ s.vazia = false; c.classList.add('ok'); s.st.textContent = 'Assinado ✓'; } });
+  c.addEventListener('pointermove', e => { if(!des) return; const [x,y] = pos(e); ctx.lineTo(x,y); ctx.stroke(); if (s.vazia){ s.vazia = false; s.em = new Date(); c.classList.add('ok'); s.st.textContent = 'Assinado ✓'; } });
   ['pointerup','pointercancel','pointerleave'].forEach(ev => c.addEventListener(ev, () => des = false));
 }
 prepSig('op','sigOp','stOp','Assine com o dedo');
@@ -360,7 +430,16 @@ function imgAssinatura(c){
   x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.drawImage(c, 0, 0, w, h);
   return t.toDataURL('image/jpeg', 0.85);
 }
-function limparSig(k){ const s = sigs[k]; s.ajustar(); s.ctx.clearRect(0,0,s.c.width,s.c.height); s.vazia = true; s.c.classList.remove('ok'); s.st.textContent = s.msg; }
+function limparSig(k){ const s = sigs[k]; s.ajustar(); s.ctx.clearRect(0,0,s.c.width,s.c.height); s.vazia = true; s.em = null; s.c.classList.remove('ok'); s.st.textContent = s.msg; }
+// recoloca uma assinatura guardada (rascunho) no quadro
+function restaurarSig(k, dataUrl, em){
+  return new Promise(res => {
+    const s = sigs[k], im = new Image();
+    im.onload = () => { limparSig(k); const r = s.c.getBoundingClientRect(); s.ctx.drawImage(im, 0, 0, r.width, r.height);
+      s.vazia = false; s.em = em ? new Date(em) : new Date(); s.c.classList.add('ok'); s.st.textContent = 'Assinado ✓ (' + s.em.toLocaleString('pt-BR') + ')'; res(); };
+    im.onerror = () => res(); im.src = dataUrl;
+  });
+}
 
 /* ================= ENVIO ================= */
 function localizacao(){
@@ -399,7 +478,8 @@ async function enviar(){
     linhas: getLinhas(), minTrab: calcTrab(),
     gestor: document.getElementById('fGestor').value.trim(),
     sigOp: imgAssinatura(sigs.op.c), sigGe: imgAssinatura(sigs.ge.c),
-    assinadoEm: agora.toLocaleString('pt-BR'), local: ultimaLocal
+    assinadoEm: agora.toLocaleString('pt-BR'), local: ultimaLocal,
+    opEm: (sigs.op.em || agora).toLocaleString('pt-BR'), geEm: (sigs.ge.em || agora).toLocaleString('pt-BR')
   };
   try {
     ultimoPdf = gerarPdf(reg);
@@ -415,6 +495,7 @@ async function enviar(){
     const chave = Date.now() + '_' + o.maquina + '_' + numero;
     const envio = compartilharArquivo(blob, ultimoNome, document.getElementById('okTitulo').textContent);
     ultimaChave = chave;
+    if (rascunhoAtual) { const id = rascunhoAtual; rascunhoAtual = null; rascAcao('readwrite', st => st.delete(id)).catch(() => {}); }
     histSalvar({ chave, user, maquina:o.maquina, numero, data, nome:ultimoNome, operador:nomeOperador(o), unidade:o.unidade, cliente:o.cliente, tag:o.tag, criadoEm:new Date().toISOString(), enviado:false, blob })
       .then(() => envio).then(ok => { if (ok) histMarcarEnviado(chave); });
   } catch(e) {
@@ -447,8 +528,12 @@ function novaParte(){ abrirForm(); }
 let ultimaChave = null, histCache = {};
 function histDB(){
   return new Promise((res, rej) => {
-    const r = indexedDB.open('parte_diaria', 1);
-    r.onupgradeneeded = () => r.result.createObjectStore('pdfs', { keyPath:'chave' });
+    const r = indexedDB.open('parte_diaria', 2);
+    r.onupgradeneeded = () => {
+      const db = r.result;
+      if (!db.objectStoreNames.contains('pdfs')) db.createObjectStore('pdfs', { keyPath:'chave' });
+      if (!db.objectStoreNames.contains('rascunhos')) db.createObjectStore('rascunhos', { keyPath:'id' });
+    };
     r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
   });
 }
@@ -629,7 +714,8 @@ function gerarPdf(r){
 
   // Rodapé de evidência
   doc.setTextColor(90);
-  txt(`Documento assinado eletronicamente na tela do aparelho em ${r.assinadoEm}` + (r.local ? ` · Local: ${r.local}` : ' · Local: não informado'), X, y, { s:7 });
+  txt(`Documento assinado eletronicamente na tela do aparelho · Operador assinou em ${r.opEm || r.assinadoEm} · Gestor assinou em ${r.geEm || r.assinadoEm}`, X, y, { s:7 });
+  y += 4; txt(r.local ? `Local: ${r.local}` : 'Local: não informado', X, y, { s:7 });
   txt(`Parte diária Nº ${String(r.numero).padStart(6,'0')} · ${r.operador} · ${r.unidade}`, X, y+4, { s:7 });
   doc.setTextColor(0);
   return doc;
