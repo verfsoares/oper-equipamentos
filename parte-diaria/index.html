@@ -289,7 +289,13 @@ function abrirForm(){
   checarData(); calcHor(); calcTrab();
   rascunhoAtual = null; document.getElementById('avisoRascunho').classList.add('hide');
   mostrarPendentes();
+  // pede ao celular para guardar os dados do app de forma permanente (não apagar sozinho para liberar espaço)
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch(e) {}
 }
+/* IMPORTANTE PARA ATUALIZAÇÕES: o histórico, os rascunhos e a numeração ficam guardados no celular
+   com os nomes abaixo. Nunca renomear: banco 'parte_diaria' (tabelas 'pdfs' e 'rascunhos'),
+   chaves 'pd_seq_<maquina>', 'pd_env_<maquina>', 'pd_user', nem os códigos dos operadores e das máquinas
+   (ex.: rafael / mg_fernandinho). Mudando o resto do app, o histórico de cada operador continua. */
 
 /* ================= RASCUNHOS: salvar agora, gestor assina depois ================= */
 let rascunhoAtual = null;
