@@ -300,7 +300,8 @@ function abrirForm(){
 /* ================= RASCUNHOS: salvar agora, gestor assina depois ================= */
 let rascunhoAtual = null;
 function rascAcao(modo, fn){ return histDB().then(db => new Promise((res, rej) => { const t = db.transaction('rascunhos', modo); const r = fn(t.objectStore('rascunhos')); t.oncomplete = () => res(r && r.result); t.onerror = () => rej(t.error); })); }
-const rascListar = () => rascAcao('readonly', st => st.getAll()).then(l => (l || []).filter(r => r.user === user).sort((a,b) => a.data.localeCompare(b.data))).catch(() => []);
+// só as que ainda esperam o gestor (as finalizadas ficam guardadas, marcadas como finalizadas, e nunca são apagadas)
+const rascListar = () => rascAcao('readonly', st => st.getAll()).then(l => (l || []).filter(r => r.user === user && !r.finalizado).sort((a,b) => a.data.localeCompare(b.data))).catch(() => []);
 async function mostrarPendentes(){
   const box = document.getElementById('boxPendentes'), lista = await rascListar();
   if (!lista.length) { box.innerHTML = ''; return; }
@@ -308,10 +309,8 @@ async function mostrarPendentes(){
     <h2 style="color:#7a4b00">⏳ Aguardando assinatura do gestor (${lista.length})</h2>` +
     lista.map(r => `<div class="linha" style="background:#fff">
       <b>${brData(r.data)}</b> · ${r.unidade}<br><small style="color:#666">Salva em ${new Date(r.salvoEm).toLocaleString('pt-BR')}</small>
-      <div class="row" style="margin-top:8px">
-        <div><button class="btn prim" style="padding:10px;font-size:14px" onclick="abrirRascunho('${r.id}')">Abrir para o gestor assinar</button></div>
-        <div><button class="btn sec" style="margin:0;padding:10px;font-size:14px;color:var(--verm)" onclick="excluirRascunho('${r.id}')">Excluir</button></div>
-      </div></div>`).join('') + '</div>';
+      <button class="btn prim" style="margin-top:8px;padding:10px;font-size:14px" onclick="abrirRascunho('${r.id}')">✍ Abrir para o gestor assinar</button>
+      </div>`).join('') + '</div>';
 }
 async function salvarRascunho(){
   const err = document.getElementById('erroEnvio'), data = document.getElementById('fData').value, falhas = [];
@@ -321,7 +320,7 @@ async function salvarRascunho(){
   err.classList.add('hide');
   const o = dados();
   const r = {
-    id: rascunhoAtual || ('r' + Date.now()), user, maqSel, maquina:o.maquina, unidade:o.unidade, data, salvoEm:new Date().toISOString(),
+    id: rascunhoAtual || ('r' + Date.now()), user, maqSel, maquina:o.maquina, unidade:o.unidade, cliente:o.cliente, operador:nomeOperador(o), data, salvoEm:new Date().toISOString(),
     manha: document.querySelector('input[name=manha]:checked').value, tarde: document.querySelector('input[name=tarde]:checked').value,
     situacao: document.querySelector('input[name=situacao]:checked').value,
     almIni: document.getElementById('fAlmIni').value, almFim: document.getElementById('fAlmFim').value,
@@ -355,11 +354,7 @@ async function abrirRascunho(id){
   av.innerHTML = `📝 Você está finalizando a parte diária de <b>${brData(r.data)}</b>. Confira os dados, peça ao <b>gestor para assinar</b> e toque em <b>Salvar em PDF e enviar no WhatsApp</b>.`;
   document.getElementById('sigGe').scrollIntoView({ behavior:'smooth', block:'center' });
 }
-async function excluirRascunho(id){
-  if (!confirm('Excluir esta parte diária salva? Ela não poderá ser recuperada.')) return;
-  await rascAcao('readwrite', st => st.delete(id)).catch(() => {});
-  mostrarPendentes();
-}
+// (sem função de excluir: nada do histórico é apagado)
 
 function proximoNumero(){ return ls.get('pd_seq_' + dados().maquina, 0) + 1; }
 function enviadas(){ return ls.get('pd_env_' + dados().maquina, {}); }
@@ -501,7 +496,10 @@ async function enviar(){
     const chave = Date.now() + '_' + o.maquina + '_' + numero;
     const envio = compartilharArquivo(blob, ultimoNome, document.getElementById('okTitulo').textContent);
     ultimaChave = chave;
-    if (rascunhoAtual) { const id = rascunhoAtual; rascunhoAtual = null; rascAcao('readwrite', st => st.delete(id)).catch(() => {}); }
+    if (rascunhoAtual) {   // não apaga: marca o rascunho como finalizado e liga ao PDF gerado
+      const id = rascunhoAtual; rascunhoAtual = null;
+      rascAcao('readwrite', st => { const g = st.get(id); g.onsuccess = () => { if (g.result) { g.result.finalizado = true; g.result.finalizadoEm = new Date().toISOString(); g.result.chavePdf = chave; st.put(g.result); } }; }).catch(() => {});
+    }
     histSalvar({ chave, user, maquina:o.maquina, numero, data, nome:ultimoNome, operador:nomeOperador(o), unidade:o.unidade, cliente:o.cliente, tag:o.tag, criadoEm:new Date().toISOString(), enviado:false, blob })
       .then(() => envio).then(ok => { if (ok) histMarcarEnviado(chave); });
   } catch(e) {
@@ -560,11 +558,18 @@ async function abrirHistorico(){
   mostrar('telaHist');
   const lista = document.getElementById('listaHist');
   lista.innerHTML = '<div class="card">Carregando…</div>';
-  const itens = (await histListar()).filter(i => i.user === user).sort((a,b) => b.data.localeCompare(a.data) || b.numero - a.numero);
-  histCache = {}; itens.forEach(i => histCache[i.chave] = i);
+  const prontas = (await histListar()).filter(i => i.user === user);
+  histCache = {}; prontas.forEach(i => histCache[i.chave] = i);
+  // as que ainda esperam o gestor também aparecem no histórico (nada fica de fora)
+  const pendentes = (await rascListar()).map(r => ({ pendente:true, id:r.id, data:r.data, unidade:r.unidade, cliente:r.cliente || '', operador:r.operador || OPERADORES[user].nome, salvoEm:r.salvoEm, opAssinou:!!r.sigOp }));
+  const itens = [...prontas, ...pendentes].sort((a,b) => b.data.localeCompare(a.data) || (b.numero || 0) - (a.numero || 0));
   if (!itens.length) { lista.innerHTML = '<div class="card">Nenhuma parte diária salva neste celular ainda.</div>'; return; }
   const porMes = {};
   itens.forEach(i => { const k = i.data.slice(0,7); (porMes[k] = porMes[k] || []).push(i); });
+  const selo = (ok, txtOk, txtNao) => `<span style="display:inline-block;padding:3px 8px;border-radius:999px;font-size:12px;font-weight:700;${ok ? 'background:#e8f6ee;color:#14532d' : 'background:#fff4e5;color:#8a4b00'}">${ok ? '✓ ' + txtOk : '✗ ' + txtNao}</span>`;
+  const colunas = (assinada, enviada) => `<div style="display:grid;grid-template-columns:auto 1fr;gap:4px 8px;align-items:center;margin-top:8px;font-size:13px;color:#55606e">
+      <span>Assinada:</span><span>${selo(assinada, 'Sim, pelo gestor', 'Falta o gestor')}</span>
+      <span>Enviada:</span><span>${selo(enviada, 'Sim', 'Não')}</span></div>`;
   lista.innerHTML = Object.entries(porMes).map(([k, arr]) => {
     const [a, m] = k.split('-');
     return `<div class="card"><h2>${MESES[+m-1]} de ${a} <small style="font-weight:400;color:#777">(${arr.length})</small></h2>` +
@@ -572,14 +577,18 @@ async function abrirHistorico(){
          <div><button class="btn sec" style="margin:0;padding:10px;font-size:14px" onclick="selMes('${k}', true)">☑ Selecionar o mês todo</button></div>
          <div><button class="btn sec" style="margin:0;padding:10px;font-size:14px" onclick="selMes('${k}', true); exportarSelecionadas()">📄 Exportar o mês</button></div>
        </div>` +
-      arr.map(i => `<div class="linha">
-        <div style="display:flex;justify-content:space-between;gap:8px;align-items:center">
-          <label style="margin:0;display:flex;gap:10px;align-items:center;font-weight:400;flex:1">
-            <input type="checkbox" class="hsel" data-mes="${k}" value="${i.chave}" onchange="atualizarSel()" style="width:24px;height:24px;flex:none">
+      arr.map(i => i.pendente ? `<div class="linha" style="border:2px solid #f5b400;background:#fff8e6">
+        <div><b>${brData(i.data)}</b> · <small style="color:#8a4b00;font-weight:700">aguardando o gestor</small><br><small style="color:#666">${i.cliente ? i.cliente + ' · ' : ''}<b>${i.unidade}</b><br>${i.operador} · salva em ${new Date(i.salvoEm).toLocaleString('pt-BR')}</small></div>
+        ${colunas(false, false)}
+        <button class="btn prim" style="margin-top:10px;padding:11px;font-size:15px" onclick="abrirRascunho('${i.id}')">✍ Abrir para o gestor assinar</button>
+        </div>` : `<div class="linha">
+        <div style="display:flex;gap:10px;align-items:flex-start">
+          <label style="margin:0;display:flex;gap:10px;align-items:flex-start;font-weight:400;flex:1">
+            <input type="checkbox" class="hsel" data-mes="${k}" value="${i.chave}" onchange="atualizarSel()" style="width:24px;height:24px;flex:none;margin-top:2px">
             <span><b>${brData(i.data)}</b> · Nº ${String(i.numero).padStart(6,'0')}<br><small style="color:#666">${i.cliente ? i.cliente + ' · ' : ''}<b>${i.unidade}</b><br>${i.operador}</small></span>
           </label>
-          <span style="font-size:13px;font-weight:700;color:${i.enviado ? 'var(--verde)' : '#b45309'}">${i.enviado ? '✓ Enviada' : '⚠ Não enviada'}</span>
         </div>
+        ${colunas(true, i.enviado)}
         <div class="row" style="margin-top:10px">
           <div><button class="btn prim" style="background:#25d366;padding:11px;font-size:15px" onclick="histEnviar('${i.chave}')">Enviar no WhatsApp</button></div>
           <div><button class="btn sec" style="margin:0;padding:11px;font-size:15px" onclick="histBaixar('${i.chave}')">Baixar PDF</button></div>
