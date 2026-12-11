@@ -293,7 +293,8 @@ function abrirForm(){
   document.getElementById('optSituacao').innerHTML = SITUACOES.map((s,i) => `<label><input type="radio" name="situacao" value="${s}" ${i===0?'checked':''}>${s}</label>`).join('');
   ['fHorIni','fHorFim','fAbast','fGestor'].forEach(id => document.getElementById(id).value = '');
   document.getElementById('linhas').innerHTML = '';
-  [['07:00','07:30','DDS'],['07:30','12:00','Operação'],['12:00','13:00','Almoço'],['13:00','17:00','Operação']].forEach(l => addLinha(...l));
+  // padrão: um período só (o operador marca o que fez no dia; se precisar, adiciona outro)
+  addLinha('07:00', '15:55', '');
   document.getElementById('erroEnvio').classList.add('hide');
   mostrar('telaForm');
   // as áreas de assinatura só têm tamanho depois que a tela aparece
@@ -396,6 +397,7 @@ function calcHor(){
   const t = Math.round((b-a)*10)/10; el.textContent = 'Total do horímetro: ' + t.toLocaleString('pt-BR') + ' h'; return t;
 }
 ['fHorIni','fHorFim'].forEach(id => document.getElementById(id).addEventListener('input', calcHor));
+['fAlmIni','fAlmFim'].forEach(id => document.getElementById(id).addEventListener('input', () => calcTrab()));
 
 function addLinha(ini='', fim='', desc=''){
   const d = document.createElement('div'); d.className = 'linha';
@@ -422,8 +424,17 @@ function addLinha(ini='', fim='', desc=''){
 function minutos(h){ if(!h) return null; const [a,b] = h.split(':').map(Number); return a*60+b; }
 function getLinhas(){ return [...document.querySelectorAll('#linhas .linha')].map(d => ({ ini:d.querySelector('.lIni').value, fim:d.querySelector('.lFim').value, desc:d.querySelector('.lDesc').value.trim() })).filter(l => l.ini || l.fim || l.desc); }
 function calcTrab(){
+  // soma os períodos (menos os marcados como almoço) e desconta o horário de almoço informado em cima,
+  // na parte em que ele cai dentro de um período (ex.: 07:00–15:55 com almoço 12:00–13:00 = 7h55)
   let tot = 0;
-  getLinhas().forEach(l => { const a = minutos(l.ini), b = minutos(l.fim); if (a!=null && b!=null && b>a && !/almo/i.test(l.desc)) tot += b-a; });
+  const ai = minutos(document.getElementById('fAlmIni').value), af = minutos(document.getElementById('fAlmFim').value);
+  getLinhas().forEach(l => {
+    const a = minutos(l.ini), b = minutos(l.fim);
+    if (a == null || b == null || b <= a || /almo/i.test(l.desc)) return;
+    let d = b - a;
+    if (ai != null && af != null && af > ai) d -= Math.max(0, Math.min(b, af) - Math.max(a, ai));
+    tot += d;
+  });
   document.getElementById('totTrab').textContent = tot ? `Total trabalhado (sem almoço): ${Math.floor(tot/60)}h${String(tot%60).padStart(2,'0')}` : '';
   return tot;
 }
