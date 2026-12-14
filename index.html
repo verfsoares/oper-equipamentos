@@ -3972,7 +3972,7 @@ async function renderPreventivasTela() {
   document.getElementById('prev-limite-txt').textContent = PREV_ALERTA_H;
   const lista = await calcularPreventivas();
   const atual = hojeLocal().slice(0, 7);
-  const meses = [-3, -2, -1, 0].map(n => mesDesloc(atual, n));   // 4 ultimos meses, ate o atual
+  const meses = [0, 1, 2, 3].map(n => mesDesloc(atual, n));   // mes atual e os 3 proximos (sem meses passados)
   const ordem = { vencida: 0, proxima: 1, ok: 2, sem: 3 };
   lista.sort((a, b) => (ordem[a.situacao] - ordem[b.situacao]) || (a.faltam - b.faltam));
   el.innerHTML = lista.length ?
