@@ -635,6 +635,8 @@ body.modo-diretoria #topbar{box-shadow:inset 0 -2px 0 rgba(211,47,47,.55)}
   <div class="nav-item" onclick="nav('clientes',this)"><span class="nav-icon ic3d"><svg viewBox="0 0 24 24"><path d="M4 21V5l8-3 8 3v16M9 21v-5h6v5M9 8h.01M15 8h.01M9 12h.01M15 12h.01"/></svg></span><span>Cadastro de Clientes</span></div>
   <div class="nav-section">Contratos</div>
   <div class="nav-item" onclick="nav('vencimentos',this)"><span class="nav-icon ic3d"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span><span>Vencimento de Contratos</span></div>
+  <div class="nav-section">Fornecedores</div>
+  <div class="nav-item" onclick="nav('fornecedores',this)"><span class="nav-icon ic3d"><svg viewBox="0 0 24 24"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg></span><span>Lista de Fornecedores</span></div>
   <div class="nav-section">Operacao</div>
   <div class="nav-item" onclick="nav('movimentacao',this)"><span class="nav-icon ic3d"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 14-5l2 2M20 12a8 8 0 0 1-14 5l-2-2M20 4v5h-5M4 20v-5h5"/></svg></span><span>Apontamento Diario Operacional</span></div>
   <div class="nav-item" onclick="nav('historico',this)"><span class="nav-icon ic3d"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><span>Histórico Equips</span></div>
@@ -784,6 +786,12 @@ body.modo-diretoria #topbar{box-shadow:inset 0 -2px 0 rgba(211,47,47,.55)}
           <div class="p3-cab"><div class="ic3d" style="--c1:#86efac;--c2:#15803d"><svg viewBox="0 0 24 24"><path d="M3 17h18M5 17v-3a7 7 0 0 1 14 0v3M10 8V5h4v3"/></svg></div>
             <div><h2>Renovação de EPI</h2><small id="epi-sub">Próximas entregas em até 30 dias</small></div></div>
           <div id="epi-lista" class="d3-alertas"></div>
+        </div>
+        <!-- PREVENTIVAS POR HORIMETRO: a cada 500 h, pelo ultimo horimetro lancado -->
+        <div class="p3">
+          <div class="p3-cab"><div class="ic3d" style="--c1:#fde047;--c2:#a16207"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-2.4z"/></svg></div>
+            <div><h2>Preventivas</h2><small id="prev-dash-sub">Horímetro · a cada 500 h</small></div></div>
+          <div id="prev-dash-lista" class="d3-alertas"></div>
         </div>
         </div>
       </div>
@@ -1031,6 +1039,14 @@ body.modo-diretoria #topbar{box-shadow:inset 0 -2px 0 rgba(211,47,47,.55)}
 
     <!-- MANUTENCAO EQUIPAMENTOS -->
     <div class="view" id="v-manutencao-equip">
+      <!-- CONTROLE DE PREVENTIVAS: horimetro lancado por mes; preventiva a cada 500 h -->
+      <div class="table-wrap" style="margin-bottom:16px">
+        <div class="table-header">
+          <div><div class="table-title">Controle de Preventivas · Horímetro</div><div style="font-size:11px;color:var(--muted);margin-top:2px">Preventiva a cada 500 h (500, 1.000, 1.500…). Alerta quando faltarem <span id="prev-limite-txt">100</span> h ou menos.</div></div>
+          <button class="btn btn-primary" onclick="abrirLancHorimetro()">+ Lançar Horímetro do Mês</button>
+        </div>
+        <div id="prev-table-body"><div class="loading">Carregando...</div></div>
+      </div>
       <div class="table-wrap">
         <div class="table-header">
           <div class="table-title">Manutencao de Equipamentos</div>
@@ -1175,6 +1191,23 @@ body.modo-diretoria #topbar{box-shadow:inset 0 -2px 0 rgba(211,47,47,.55)}
     <div class="modal-footer">
       <button class="btn" onclick="closeModal('modal-manut-equip')">Cancelar</button>
       <button class="btn btn-primary" onclick="salvarManutencaoEquip()">Salvar</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL LANCAMENTO MENSAL DE HORIMETRO -->
+<div class="modal-overlay" id="modal-horimetro-mes">
+  <div class="modal" style="max-width:620px">
+    <div class="modal-header"><div class="modal-title">Lançar Horímetro do Mês</div><button class="modal-close" onclick="closeModal('modal-horimetro-mes')">x</button></div>
+    <div class="form-grid">
+      <div class="form-group"><div class="form-label">Mês de referência *</div><input class="form-input" type="month" id="hm-mes" onchange="preencherLancHorimetro()" /></div>
+      <div class="form-group"><div class="form-label">Data da leitura</div><input class="form-input" type="date" id="hm-data" /></div>
+      <div class="form-group full"><div style="font-size:11px;color:var(--muted);margin-top:-4px">Preencha o horímetro atual de cada máquina. Deixe em branco a que não foi lida; o valor já lançado no mês aparece preenchido e pode ser corrigido.</div></div>
+      <div class="form-group full"><div id="hm-lista" style="max-height:380px;overflow-y:auto"></div></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal('modal-horimetro-mes')">Cancelar</button>
+      <button class="btn btn-primary" onclick="salvarLancHorimetro()">Salvar</button>
     </div>
   </div>
 </div>
@@ -1524,6 +1557,7 @@ const pageMap = {
   historico:    { title: 'Histórico Equips', loader: carregarHistoricoSelects },
   clientes:     { title: 'Cadastro de Clientes', loader: carregarClientes },
   vencimentos:  { title: 'Vencimento de Contratos', loader: () => carregarModulo('vencimentos') },
+  fornecedores: { title: 'Lista de Fornecedores', loader: () => carregarModulo('fornecedores') },
   bids:         { title: 'Pipeline e Projeção - Diretoria', loader: () => carregarModulo('bids'), restritoDRE: true },
   usuarios:     { title: 'Usuarios', loader: carregarUsuarios },
   contatos:     { title: 'Contatos', loader: desenharQrAvaliacao }
@@ -2662,6 +2696,7 @@ async function carregarDashboard() {
   renderAlertasVencimento();
   renderFeriasDashboard();
   renderEpiDashboard();
+  renderPreventivasDashboard();
   renderMapaAtuacao();
   // na primeira abertura, o periodo do mes vai do dia 1 ate hoje
   const elIni = document.getElementById('dash-ini'), elFim = document.getElementById('dash-fim');
@@ -3048,7 +3083,7 @@ function renderEquipamentos(list) {
       const ano = e.ano || obs[1] || '-';
       const forn = e.fornecedor || obs[2] || '-';
       const serie = e.numero_serie_correto || e.numero_serie || '-';
-      return '<tr><td class="frota">' + e.frota + '</td><td><strong>' + e.equipamento + '</strong></td><td>' + (e.tipo||'-') + '</td><td>' + (e.combustivel||'-') + '</td><td>' + cap + '</td><td>' + ano + '</td><td>' + (e.clientes?.razao_social||'-') + '</td><td>' + (e.uf||'-') + '</td><td>' + (e.operador||'-') + '</td><td>' + serie + '</td><td>' + (e.origem||'-') + '</td><td>' + (e.origem === 'Terceiro' ? '<span style="color:var(--amber);font-weight:500">' + forn + '</span>' : '-') + '</td><td style="white-space:nowrap"><button class="btn" style="padding:4px 8px;font-size:13px" onclick="editarEquipamento(\'' + e.id + '\')">&#9999;&#65039;</button> <button class="btn" style="padding:4px 8px;font-size:13px;color:var(--red);border-color:rgba(239,68,68,0.3)" onclick="deletarEquipamento(\'' + e.id + '\',\'' + e.frota + '\')">&#128465;&#65039;</button></td></tr>';
+      return '<tr><td class="frota">' + e.frota + '</td><td><strong>' + e.equipamento + '</strong></td><td>' + (e.tipo||'-') + '</td><td>' + (e.combustivel||'-') + '</td><td>' + cap + '</td><td>' + ano + '</td><td>' + (e.clientes?.razao_social||'-') + '</td><td>' + (e.uf||'-') + '</td><td>' + (e.operador||'-') + '</td><td>' + serie + '</td><td>' + (e.origem||'-') + '</td><td>' + (forn && forn !== '-' ? '<span style="' + (e.origem === 'Terceiro' ? 'color:var(--amber);font-weight:500' : '') + '">' + forn + '</span>' : '-') + '</td><td style="white-space:nowrap"><button class="btn" style="padding:4px 8px;font-size:13px" onclick="editarEquipamento(\'' + e.id + '\')">&#9999;&#65039;</button> <button class="btn" style="padding:4px 8px;font-size:13px;color:var(--red);border-color:rgba(239,68,68,0.3)" onclick="deletarEquipamento(\'' + e.id + '\',\'' + e.frota + '\')">&#128465;&#65039;</button></td></tr>';
     }).join('') + '</tbody></table></div>' :
     '<div class="loading">Nenhum equipamento cadastrado</div>';
 }
@@ -3884,6 +3919,139 @@ async function carregarManutencaoEquip() {
         '</td></tr>';
     }).join('') + '</tbody></table>' :
     '<div class="loading">Nenhuma manutencao registrada</div>';
+  renderPreventivasTela();
+}
+
+// ---- CONTROLE DE PREVENTIVAS POR HORIMETRO ----
+// preventiva a cada 500 h (500, 1.000, 1.500...); alerta quando faltar PREV_ALERTA_H ou menos
+const PREV_INTERVALO_H = 500, PREV_ALERTA_H = 100;
+const MESES_CURTOS = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+const fmtH = n => n == null ? '-' : Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' h';
+// mes AAAA-MM deslocado n meses
+function mesDesloc(mes, n) { const [a, m] = mes.split('-').map(Number), d = new Date(a, m - 1 + n, 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
+// situacao de cada maquina: ultimo horimetro (maior leitura entre lancamentos mensais, manutencoes e cadastro),
+// ultima preventiva feita e a proxima, no proximo multiplo de 500 h
+async function calcularPreventivas() {
+  if (!allEquipamentos.length) { const { data } = await db.from('equipamentos').select('*, clientes(razao_social)').order('frota'); allEquipamentos = data || []; }
+  const [{ data: leit, error: e1 }, { data: mans }] = await Promise.all([
+    db.from('horimetros_mensais').select('equipamento_id, mes, horimetro, data_leitura'),
+    db.from('manutencao_equipamentos').select('equipamento_id, horimetro, tipo_manutencao, data_manutencao')
+  ]);
+  const leituras = e1 ? [] : (leit || []);
+  return allEquipamentos.map(e => {
+    const lm = leituras.filter(l => l.equipamento_id === e.id);
+    const porMes = {};
+    lm.forEach(l => { porMes[String(l.mes).slice(0, 7)] = Number(l.horimetro); });
+    const ms = (mans || []).filter(m => m.equipamento_id === e.id && m.horimetro != null);
+    const valores = [...lm.map(l => Number(l.horimetro)), ...ms.map(m => Number(m.horimetro)), Number(e.horimetro_atual) || 0].filter(v => !isNaN(v));
+    const ultimo = valores.length ? Math.max(...valores) : 0;
+    const prevs = ms.filter(m => m.tipo_manutencao === 'Manutencao Preventiva').map(m => Number(m.horimetro));
+    const ultPrev = prevs.length ? Math.max(...prevs) : null;
+    // preventiva feita um pouco antes ou depois do marco conta para o marco mais proximo (ex.: 1.480 h = marco 1.500);
+    // sem preventiva lancada: se desde a primeira leitura conhecida a maquina ja passou de um marco, fica vencida
+    // nesse ultimo marco passado; senao, a proxima e o marco seguinte
+    const positivos = valores.filter(v => v > 0);
+    const base = positivos.length ? Math.min(...positivos) : 0;
+    const marcoPassado = Math.floor(ultimo / PREV_INTERVALO_H) * PREV_INTERVALO_H;
+    const proxima = ultPrev != null ? Math.round(ultPrev / PREV_INTERVALO_H) * PREV_INTERVALO_H + PREV_INTERVALO_H
+                                    : (marcoPassado > base ? marcoPassado : marcoPassado + PREV_INTERVALO_H);
+    const faltam = proxima - ultimo;
+    const situacao = !ultimo ? 'sem' : faltam <= 0 ? 'vencida' : faltam <= PREV_ALERTA_H ? 'proxima' : 'ok';
+    return { e, porMes, ultimo, ultPrev, proxima, faltam, situacao };
+  });
+}
+const PREV_SIT = {
+  vencida: { txt: 'Vencida', cor: '#ef4444' },
+  proxima: { txt: 'Próxima', cor: '#f59e0b' },
+  ok:      { txt: 'Em dia',  cor: '#22c55e' },
+  sem:     { txt: 'Sem horímetro', cor: 'var(--muted)' }
+};
+async function renderPreventivasTela() {
+  const el = document.getElementById('prev-table-body');
+  if (!el) return;
+  document.getElementById('prev-limite-txt').textContent = PREV_ALERTA_H;
+  const lista = await calcularPreventivas();
+  const atual = hojeLocal().slice(0, 7);
+  const meses = [-3, -2, -1, 0].map(n => mesDesloc(atual, n));   // 4 ultimos meses, ate o atual
+  const ordem = { vencida: 0, proxima: 1, ok: 2, sem: 3 };
+  lista.sort((a, b) => (ordem[a.situacao] - ordem[b.situacao]) || (a.faltam - b.faltam));
+  el.innerHTML = lista.length ?
+    '<table><thead><tr><th>Equipamento</th>' + meses.map(m => '<th>Horímetro ' + MESES_CURTOS[Number(m.slice(5)) - 1] + '/' + m.slice(2, 4) + '</th>').join('') +
+    '<th>Último Horímetro</th><th>Última Preventiva</th><th>Próxima Preventiva</th><th>Faltam</th><th>Situação</th></tr></thead><tbody>' +
+    lista.map(p => {
+      const s = PREV_SIT[p.situacao];
+      return '<tr><td><strong>' + esc(p.e.frota || '-') + '</strong> · ' + esc(p.e.equipamento || '-') + '</td>' +
+        meses.map(m => '<td>' + (p.porMes[m] != null ? fmtH(p.porMes[m]) : '<span style="color:var(--muted)">-</span>') + '</td>').join('') +
+        '<td><strong>' + (p.ultimo ? fmtH(p.ultimo) : '-') + '</strong></td>' +
+        '<td>' + (p.ultPrev != null ? fmtH(p.ultPrev) : '<span style="color:var(--muted);font-size:12px">não lançada</span>') + '</td>' +
+        '<td>' + (p.ultimo ? fmtH(p.proxima) : '-') + '</td>' +
+        '<td style="color:' + s.cor + ';font-weight:700">' + (!p.ultimo ? '-' : p.faltam <= 0 ? 'passou ' + fmtH(-p.faltam) : fmtH(p.faltam)) + '</td>' +
+        '<td><span style="color:' + s.cor + ';font-weight:700">' + s.txt + '</span></td></tr>';
+    }).join('') + '</tbody></table>' :
+    '<div class="loading">Nenhum equipamento cadastrado</div>';
+}
+// quadro de preventivas na tela principal: vencidas e proximas (faltando PREV_ALERTA_H ou menos)
+async function renderPreventivasDashboard() {
+  const el = document.getElementById('prev-dash-lista');
+  if (!el) return;
+  const lista = (await calcularPreventivas()).filter(p => p.situacao === 'vencida' || p.situacao === 'proxima');
+  lista.sort((a, b) => a.faltam - b.faltam);
+  const venc = lista.filter(p => p.situacao === 'vencida').length, prox = lista.length - venc;
+  document.getElementById('prev-dash-sub').textContent = lista.length ?
+    (venc ? venc + (venc === 1 ? ' vencida' : ' vencidas') : '') + (venc && prox ? ' · ' : '') + (prox ? prox + (prox === 1 ? ' próxima' : ' próximas') : '') :
+    'Horímetro · a cada 500 h';
+  const icPrev = '<svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-2.4z"/></svg>';
+  el.innerHTML = lista.length ? lista.map(p => {
+    const v = p.situacao === 'vencida', cor = v ? '#ef4444' : '#f59e0b';
+    return '<div class="d3-alerta" style="--c:' + cor + '" onclick="nav(\'manutencao-equip\', document.querySelector(\'.nav-item[onclick*=&quot;manutencao-equip&quot;]\'))" title="Abrir Manutenção de Equipamentos">' +
+      '<div class="ic3d" style="' + (v ? '--c1:#f87171;--c2:#991b1b' : '--c1:#fde047;--c2:#a16207') + '">' + icPrev + '</div>' +
+      '<div><b>' + esc(p.e.frota || '-') + ' · Preventiva ' + fmtH(p.proxima) + '</b><small>Último horímetro ' + fmtH(p.ultimo) + ' · ' +
+      (v ? 'passou ' + fmtH(-p.faltam) : 'faltam ' + fmtH(p.faltam)) + '</small></div>' +
+      '<span class="tag">' + (v ? 'Vencida' : fmtH(p.faltam)) + '</span></div>';
+  }).join('') : '<div class="d3-vazio">✅ Nenhuma preventiva próxima</div>';
+}
+// lancamento mensal: uma linha por maquina, o mes ja lancado vem preenchido
+async function abrirLancHorimetro() {
+  document.getElementById('hm-mes').value = hojeLocal().slice(0, 7);
+  document.getElementById('hm-data').value = hojeLocal();
+  openModal('modal-horimetro-mes');
+  await preencherLancHorimetro();
+}
+async function preencherLancHorimetro() {
+  const mes = document.getElementById('hm-mes').value;
+  const box = document.getElementById('hm-lista');
+  if (!mes) { box.innerHTML = ''; return; }
+  box.innerHTML = '<div class="loading">Carregando...</div>';
+  const lista = await calcularPreventivas();
+  const { data: doMes } = await db.from('horimetros_mensais').select('equipamento_id, horimetro').eq('mes', mes + '-01');
+  const jaLancado = {};
+  (doMes || []).forEach(l => { jaLancado[l.equipamento_id] = l.horimetro; });
+  box.innerHTML = '<table><thead><tr><th>Equipamento</th><th>Último horímetro</th><th>Horímetro do mês</th></tr></thead><tbody>' +
+    lista.map(p => '<tr><td><strong>' + esc(p.e.frota || '-') + '</strong> · ' + esc(p.e.equipamento || '-') + '</td>' +
+      '<td style="color:var(--muted)">' + (p.ultimo ? fmtH(p.ultimo) : '-') + '</td>' +
+      '<td><input class="form-input hm-input" type="number" step="0.1" min="0" data-equip="' + p.e.id + '" data-ultimo="' + p.ultimo + '" style="width:130px" value="' + (jaLancado[p.e.id] != null ? jaLancado[p.e.id] : '') + '" /></td></tr>').join('') +
+    '</tbody></table>';
+}
+async function salvarLancHorimetro() {
+  const mes = document.getElementById('hm-mes').value;
+  if (!mes) return showToast('Informe o mês de referência', true);
+  const dataLeit = document.getElementById('hm-data').value || null;
+  const linhas = [...document.querySelectorAll('#hm-lista .hm-input')].filter(i => i.value !== '');
+  if (!linhas.length) return showToast('Preencha o horímetro de pelo menos uma máquina', true);
+  const menores = linhas.filter(i => parseFloat(i.value) < Number(i.dataset.ultimo));
+  if (menores.length && !confirm(menores.length + ' máquina(s) com horímetro menor que o último já registrado. Salvar mesmo assim?')) return;
+  const registros = linhas.map(i => ({ equipamento_id: i.dataset.equip, mes: mes + '-01', horimetro: parseFloat(i.value), data_leitura: dataLeit, usuario: currentUser?.nome || '-' }));
+  const { error } = await db.from('horimetros_mensais').upsert(registros, { onConflict: 'equipamento_id,mes' });
+  if (error) return showToast('Erro: ' + error.message, true);
+  // horimetro atual da maquina acompanha a maior leitura registrada
+  for (const r of registros) {
+    await db.from('equipamentos').update({ horimetro_atual: r.horimetro }).eq('id', r.equipamento_id).or('horimetro_atual.is.null,horimetro_atual.lt.' + r.horimetro);
+    const eq = allEquipamentos.find(e => e.id === r.equipamento_id);
+    if (eq && !(Number(eq.horimetro_atual) >= r.horimetro)) eq.horimetro_atual = r.horimetro;
+  }
+  closeModal('modal-horimetro-mes');
+  showToast('Horímetro de ' + registros.length + ' máquina(s) lançado!');
+  await renderPreventivasTela();
 }
 
 function limparFiltrosManut() {
@@ -4299,6 +4467,17 @@ function lerValorContabil(txt) {
   return Number(num) * mult;
 }
 const OPC_FROTA = () => allEquipamentos.map(e => [e.id, e.frota]);
+// categorias do vendor list (S = prestadores de servicos, M = fornecedores de materiais)
+const CATEGORIAS_FORNECEDOR = [
+  'S1 · Locação de Máquinas e Equipamentos', 'S2 · Manutenção de Empilhadeiras e Equipamentos', 'S3 · Guincho, Içamento e Transporte',
+  'S4 · Obras Civis, Montagem e Serralheria', 'S5 · Engenharia, Inspeção e Qualificação Técnica', 'S6 · Saúde Ocupacional e Segurança do Trabalho',
+  'S7 · Treinamentos e Capacitação', 'S8 · Benefícios e Planos de Saúde', 'S9 · TI, Software e Sistemas', 'S10 · Jurídico, Contábil, Cobrança e Consultoria',
+  'S11 · Marketing, Comunicação e Gráfica', 'S12 · Hospedagem e Viagens', 'S13 · Facilities e Serviços Gerais', 'S14 · Serviços Automotivos (Frota)',
+  'M1 · Máquinas e Equipamentos', 'M2 · Peças, Pneus e Componentes para Equipamentos', 'M3 · Peças e Insumos Automotivos (Frota)',
+  'M4 · Combustíveis, Lubrificantes e Gás', 'M5 · EPI, Uniformes e Sinalização', 'M6 · Material de Construção, Ferragens e Ferramentas',
+  'M7 · Solda, Içamento e Amarração de Carga', 'M8 · Material Elétrico', 'M9 · Informática, Eletrônicos e Telecom',
+  'M10 · Escritório, Copa, Limpeza e Mobiliário', 'M11 · Alimentação e Refeições'
+];
 const MODULOS = {
   // CONSIDERACOES DO MES (Diretoria): aparecem na Visao 360 do mes escolhido
   consideracoes: {
@@ -4398,6 +4577,23 @@ const MODULOS = {
       { id:'equipamento_id', label:'Equipamento', tipo:'ref', ref:OPC_EQUIP },
       { id:'data_fim', label:'Vencimento', tipo:'date', obrig:true, alertaVencimento:true, mostrarDias:true },
       { id:'status', label:'Situação', tipo:'select', opcoes:['Ativo','Renovacao','Encerrado'], obrig:true, cor:{ Ativo:VERDE, Renovacao:AMARELO, Encerrado:CINZA } }
+    ]
+  },
+  // LISTA DE FORNECEDORES (vendor list do grupo): contato de todos os fornecedores e prestadores num lugar so
+  fornecedores: {
+    tabela: 'fornecedores', titulo: 'Lista de Fornecedores', botao: '+ Novo Fornecedor', ordem: 'nome', crescente: true,
+    campos: [
+      { id:'nome', label:'Fornecedor', tipo:'text', obrig:true, negrito:true },
+      { id:'cnpj', label:'CNPJ / CPF', tipo:'text' },
+      { id:'tipo', label:'Tipo', tipo:'select', opcoes:['Prestador de Serviços','Fornecedor de Materiais'], obrig:true, naTabela:false },
+      { id:'categoria', label:'Categoria', tipo:'select', opcoes: CATEGORIAS_FORNECEDOR, obrig:true },
+      { id:'servicos', label:'Serviços / Materiais', tipo:'text', full:true },
+      { id:'telefone', label:'Telefone', tipo:'text' },
+      { id:'email', label:'E-mail', tipo:'text' },
+      { id:'cidade_uf', label:'Cidade/UF', tipo:'text' },
+      { id:'empresas', label:'Empresas do Grupo', tipo:'text' },
+      { id:'ultimo_fornecimento', label:'Último Fornecimento', tipo:'text' },
+      { id:'observacoes', label:'Observações', tipo:'textarea', full:true, naTabela:false }
     ]
   },
   bids: {
