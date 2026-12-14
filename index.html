@@ -1053,7 +1053,7 @@ body.modo-diretoria #topbar{box-shadow:inset 0 -2px 0 rgba(211,47,47,.55)}
       <div class="table-wrap" style="margin-bottom:16px">
         <div class="table-header">
           <div><div class="table-title">Controle de Preventivas · Horímetro</div><div style="font-size:11px;color:var(--muted);margin-top:2px">Preventiva a cada 500 h (500, 1.000, 1.500…). Alerta quando faltarem <span id="prev-limite-txt">100</span> h ou menos.</div></div>
-          <button class="btn btn-primary" onclick="abrirLancHorimetro()">+ Lançar Horímetro do Mês</button>
+          <button class="btn btn-primary" onclick="abrirLancHorimetro()">+ Lançar Horímetro Atual</button>
         </div>
         <div id="prev-table-body"><div class="loading">Carregando...</div></div>
       </div>
@@ -1201,11 +1201,10 @@ body.modo-diretoria #topbar{box-shadow:inset 0 -2px 0 rgba(211,47,47,.55)}
 <!-- MODAL LANCAMENTO MENSAL DE HORIMETRO -->
 <div class="modal-overlay" id="modal-horimetro-mes">
   <div class="modal" style="max-width:620px">
-    <div class="modal-header"><div class="modal-title">Lançar Horímetro do Mês</div><button class="modal-close" onclick="closeModal('modal-horimetro-mes')">x</button></div>
+    <div class="modal-header"><div class="modal-title">Lançar Horímetro Atual</div><button class="modal-close" onclick="closeModal('modal-horimetro-mes')">x</button></div>
     <div class="form-grid">
-      <div class="form-group"><div class="form-label">Mês de referência *</div><input class="form-input" type="month" id="hm-mes" onchange="preencherLancHorimetro()" /></div>
-      <div class="form-group"><div class="form-label">Data da leitura</div><input class="form-input" type="date" id="hm-data" /></div>
-      <div class="form-group full"><div style="font-size:11px;color:var(--muted);margin-top:-4px">Preencha o horímetro atual de cada máquina. Deixe em branco a que não foi lida; o valor já lançado no mês aparece preenchido e pode ser corrigido.</div></div>
+      <div class="form-group"><div class="form-label">Data da leitura *</div><input class="form-input" type="date" id="hm-data" onchange="preencherLancHorimetro()" /></div>
+      <div class="form-group full"><div style="font-size:11px;color:var(--muted);margin-top:-4px">Preencha o horímetro atual de cada máquina (leitura semanal). Deixe em branco a que não foi lida; o valor já lançado nessa data aparece preenchido e pode ser corrigido.</div></div>
       <div class="form-group full"><div id="hm-lista" style="max-height:380px;overflow-y:auto"></div></div>
     </div>
     <div class="modal-footer">
@@ -1511,8 +1510,8 @@ async function entrarNoSistema(user) {
   const hoje = hojeLocal();
   // Datas iniciais: filtros "De" das listas comecam no dia 1 do mes (o Apontamento continua no dia de hoje); o resto, hoje
   document.querySelectorAll('input[type=date]').forEach(i => {
-    if (i.value) return;
-    i.value = /^filter-(?!mov-).+-ini$/.test(i.id) ? primeiroDiaDoMes() : hoje;
+    if (i.value || /^filter-manut-/.test(i.id)) return;   // Manutencao abre sem filtro de data: mostra todos os lancamentos
+    i.value =/^filter-(?!mov-).+-ini$/.test(i.id) ? primeiroDiaDoMes() : hoje;
   });
   initApp();
 }
@@ -3943,8 +3942,9 @@ async function calcularPreventivas() {
   const leituras = e1 ? [] : (leit || []);
   return allEquipamentos.map(e => {
     const lm = leituras.filter(l => l.equipamento_id === e.id);
-    const porMes = {};
-    lm.forEach(l => { porMes[String(l.mes).slice(0, 7)] = Number(l.horimetro); });
+    // leitura mais recente (lancamento semanal do supervisor): data e valor
+    const ultLeit = lm.reduce((u, l) => !u || String(l.mes) > String(u.mes) ? l : u, null);
+    const dataLeitura = ultLeit ? String(ultLeit.data_leitura || ultLeit.mes).slice(0, 10) : null;
     const ms = (mans || []).filter(m => m.equipamento_id === e.id && m.horimetro != null);
     const valores = [...lm.map(l => Number(l.horimetro)), ...ms.map(m => Number(m.horimetro)), Number(e.horimetro_atual) || 0].filter(v => !isNaN(v));
     const ultimo = valores.length ? Math.max(...valores) : 0;
@@ -3960,7 +3960,7 @@ async function calcularPreventivas() {
                                     : (marcoPassado > base ? marcoPassado : marcoPassado + PREV_INTERVALO_H);
     const faltam = proxima - ultimo;
     const situacao = !ultimo ? 'sem' : faltam <= 0 ? 'vencida' : faltam <= PREV_ALERTA_H ? 'proxima' : 'ok';
-    return { e, porMes, ultimo, ultPrev, proxima, faltam, situacao };
+    return { e, dataLeitura, ultimo, ultPrev, proxima, faltam, situacao };
   });
 }
 const PREV_SIT = {
@@ -3974,19 +3974,15 @@ async function renderPreventivasTela() {
   if (!el) return;
   document.getElementById('prev-limite-txt').textContent = PREV_ALERTA_H;
   const lista = await calcularPreventivas();
-  const atual = hojeLocal().slice(0, 7);
-  const meses = [0, 1, 2, 3].map(n => mesDesloc(atual, n));   // mes atual e os 3 proximos (sem meses passados)
   const ordem = { vencida: 0, proxima: 1, ok: 2, sem: 3 };
   lista.sort((a, b) => (ordem[a.situacao] - ordem[b.situacao]) || (a.faltam - b.faltam));
   el.innerHTML = lista.length ?
-    '<table><thead><tr><th>Equipamento</th>' + meses.map(m => '<th>Horímetro ' + MESES_CURTOS[Number(m.slice(5)) - 1] + '/' + m.slice(2, 4) + '</th>').join('') +
-    '<th>Último Horímetro</th><th>Última Preventiva</th><th>Próxima Preventiva</th><th>Faltam</th><th>Situação</th></tr></thead><tbody>' +
+    '<table><thead><tr><th>Equipamento</th><th>Horímetro da Última Preventiva</th><th>Horímetro Atual</th><th>Próxima Preventiva</th><th>Faltam</th><th>Situação</th></tr></thead><tbody>' +
     lista.map(p => {
       const s = PREV_SIT[p.situacao];
       return '<tr><td><strong>' + esc(p.e.frota || '-') + '</strong> · ' + esc(p.e.equipamento || '-') + '</td>' +
-        meses.map(m => '<td>' + (p.porMes[m] != null ? fmtH(p.porMes[m]) : '<span style="color:var(--muted)">-</span>') + '</td>').join('') +
-        '<td><strong>' + (p.ultimo ? fmtH(p.ultimo) : '-') + '</strong></td>' +
         '<td>' + (p.ultPrev != null ? fmtH(p.ultPrev) : '<span style="color:var(--muted);font-size:12px">não lançada</span>') + '</td>' +
+        '<td><strong>' + (p.ultimo ? fmtH(p.ultimo) : '-') + '</strong>' + (p.dataLeitura ? '<div style="font-size:11px;color:var(--muted)">lido em ' + fmtData(p.dataLeitura) + '</div>' : '') + '</td>' +
         '<td>' + (p.ultimo ? fmtH(p.proxima) : '-') + '</td>' +
         '<td style="color:' + s.cor + ';font-weight:700">' + (!p.ultimo ? '-' : p.faltam <= 0 ? 'passou ' + fmtH(-p.faltam) : fmtH(p.faltam)) + '</td>' +
         '<td><span style="color:' + s.cor + ';font-weight:700">' + s.txt + '</span></td></tr>';
@@ -4008,42 +4004,41 @@ async function renderPreventivasDashboard() {
     const v = p.situacao === 'vencida', cor = v ? '#ef4444' : '#f59e0b';
     return '<div class="d3-alerta" style="--c:' + cor + '" onclick="nav(\'manutencao-equip\', document.querySelector(\'.nav-item[onclick*=&quot;manutencao-equip&quot;]\'))" title="Abrir Manutenção de Equipamentos">' +
       '<div class="ic3d" style="' + (v ? '--c1:#f87171;--c2:#991b1b' : '--c1:#fde047;--c2:#a16207') + '">' + icPrev + '</div>' +
-      '<div><b>' + esc(p.e.frota || '-') + ' · Preventiva ' + fmtH(p.proxima) + '</b><small>Último horímetro ' + fmtH(p.ultimo) + ' · ' +
+      '<div><b>' + esc(p.e.frota || '-') + ' · Preventiva ' + fmtH(p.proxima) + '</b><small>Horímetro atual ' + fmtH(p.ultimo) + ' · ' +
       (v ? 'passou ' + fmtH(-p.faltam) : 'faltam ' + fmtH(p.faltam)) + '</small></div>' +
       '<span class="tag">' + (v ? 'Vencida' : fmtH(p.faltam)) + '</span></div>';
   }).join('') : '<div class="d3-vazio">✅ Nenhuma preventiva próxima</div>';
 }
-// lancamento mensal: uma linha por maquina, o mes ja lancado vem preenchido
+// lancamento do horimetro atual (semanal): uma linha por maquina; o ja lancado na mesma data vem preenchido
+// (a coluna "mes" da tabela guarda a data da leitura)
 async function abrirLancHorimetro() {
-  document.getElementById('hm-mes').value = hojeLocal().slice(0, 7);
   document.getElementById('hm-data').value = hojeLocal();
   openModal('modal-horimetro-mes');
   await preencherLancHorimetro();
 }
 async function preencherLancHorimetro() {
-  const mes = document.getElementById('hm-mes').value;
+  const dia = document.getElementById('hm-data').value;
   const box = document.getElementById('hm-lista');
-  if (!mes) { box.innerHTML = ''; return; }
+  if (!dia) { box.innerHTML = ''; return; }
   box.innerHTML = '<div class="loading">Carregando...</div>';
   const lista = await calcularPreventivas();
-  const { data: doMes } = await db.from('horimetros_mensais').select('equipamento_id, horimetro').eq('mes', mes + '-01');
+  const { data: doDia } = await db.from('horimetros_mensais').select('equipamento_id, horimetro').eq('mes', dia);
   const jaLancado = {};
-  (doMes || []).forEach(l => { jaLancado[l.equipamento_id] = l.horimetro; });
-  box.innerHTML = '<table><thead><tr><th>Equipamento</th><th>Último horímetro</th><th>Horímetro do mês</th></tr></thead><tbody>' +
+  (doDia || []).forEach(l => { jaLancado[l.equipamento_id] = l.horimetro; });
+  box.innerHTML = '<table><thead><tr><th>Equipamento</th><th>Horímetro anterior</th><th>Horímetro atual</th></tr></thead><tbody>' +
     lista.map(p => '<tr><td><strong>' + esc(p.e.frota || '-') + '</strong> · ' + esc(p.e.equipamento || '-') + '</td>' +
       '<td style="color:var(--muted)">' + (p.ultimo ? fmtH(p.ultimo) : '-') + '</td>' +
       '<td><input class="form-input hm-input" type="number" step="0.1" min="0" data-equip="' + p.e.id + '" data-ultimo="' + p.ultimo + '" style="width:130px" value="' + (jaLancado[p.e.id] != null ? jaLancado[p.e.id] : '') + '" /></td></tr>').join('') +
     '</tbody></table>';
 }
 async function salvarLancHorimetro() {
-  const mes = document.getElementById('hm-mes').value;
-  if (!mes) return showToast('Informe o mês de referência', true);
-  const dataLeit = document.getElementById('hm-data').value || null;
+  const dataLeit = document.getElementById('hm-data').value;
+  if (!dataLeit) return showToast('Informe a data da leitura', true);
   const linhas = [...document.querySelectorAll('#hm-lista .hm-input')].filter(i => i.value !== '');
   if (!linhas.length) return showToast('Preencha o horímetro de pelo menos uma máquina', true);
   const menores = linhas.filter(i => parseFloat(i.value) < Number(i.dataset.ultimo));
   if (menores.length && !confirm(menores.length + ' máquina(s) com horímetro menor que o último já registrado. Salvar mesmo assim?')) return;
-  const registros = linhas.map(i => ({ equipamento_id: i.dataset.equip, mes: mes + '-01', horimetro: parseFloat(i.value), data_leitura: dataLeit, usuario: currentUser?.nome || '-' }));
+  const registros = linhas.map(i => ({ equipamento_id: i.dataset.equip, mes: dataLeit, horimetro: parseFloat(i.value), data_leitura: dataLeit, usuario: currentUser?.nome || '-' }));
   const { error } = await db.from('horimetros_mensais').upsert(registros, { onConflict: 'equipamento_id,mes' });
   if (error) return showToast('Erro: ' + error.message, true);
   // horimetro atual da maquina acompanha a maior leitura registrada
