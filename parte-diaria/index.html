@@ -209,15 +209,15 @@ async function hashSenha(u, s){
 }
 const OPERADORES = {
   // ---- São Paulo (teste) ---- dados conferidos com o Cadastro de Equipamento do OPER em 25/11/2026
-  priscilla:   { nome:'Priscilla',    cliente:'Companhia Metalúrgica Prada (CSN)', unidade:'Prada Distribuição – Bebedouro/SP', maquina:'bebedouro',  equipamento:'Empilhadeira Contrabalançada Diesel 7 ton',   tag:'EP-K-128',   contrato:'CW2388411' },
-  josebraz:    { nome:'José Braz',    cliente:'CSN', unidade:'Santo Amaro/SP', maquina:'santoamaro', equipamento:'Empilhadeira Contrabalançada GLP 5 ton',     tag:'SEM-TAG-1',  contrato:'CW2346893' },
-  joseeduardo: { nome:'José Eduardo', cliente:'CSN', unidade:'Taubaté/SP',     maquina:'taubate12',  equipamento:'Empilhadeira Contrabalançada Diesel 12 ton', tag:'SEM-TAG-6',  contrato:'CW2346893' },
-  mario:       { nome:'Mário',        cliente:'CSN', unidade:'Taubaté/SP',     maquina:'taubate5',   equipamento:'Empilhadeira Contrabalançada GLP 4,5 ton',   tag:'EP-4391',    contrato:'CW2346893' },
+  priscilla:   { nome:'Priscilla',    cliente:'Companhia Metalúrgica Prada (CSN)', unidade:'Prada Distribuição – Bebedouro/SP', maquina:'bebedouro',  equipamento:'Empilhadeira Contrabalançada Diesel 7 ton',   tag:'EP-K-128',   contrato:'CW2388411', pedido:'4600040069' },
+  josebraz:    { nome:'José Braz',    cliente:'CSN', unidade:'Santo Amaro/SP', maquina:'santoamaro', equipamento:'Empilhadeira Contrabalançada GLP 5 ton',     tag:'SEM-TAG-1',  contrato:'CW2346893', pedido:'4600038954' },
+  joseeduardo: { nome:'José Eduardo', cliente:'CSN', unidade:'Taubaté/SP',     maquina:'taubate12',  equipamento:'Empilhadeira Contrabalançada Diesel 12 ton', tag:'SEM-TAG-6',  contrato:'CW2346893', pedido:'4600038954' },
+  mario:       { nome:'Mário',        cliente:'CSN', unidade:'Taubaté/SP',     maquina:'taubate5',   equipamento:'Empilhadeira Contrabalançada GLP 4,5 ton',   tag:'EP-4391',    contrato:'CW2346893', pedido:'4600038954' },
   // ---- Minas Gerais ---- FALTA o nº do contrato
-  antonio:     { nome:'Antonio',      cliente:'CSN BID Consolidado', unidade:'Casa de Pedra – Almoxarifado/MG', maquina:'mg_almoxarifado', equipamento:'Empilhadeira Cabinada Diesel 5 ton',   tag:'EP0051F',  contrato:'' },
-  gilvan:      { nome:'Gilvan',       cliente:'CSN', unidade:'Entreposto/MG',                   maquina:'mg_entreposto',   equipamento:'Empilhadeira Cabinada Diesel 2,5 ton', tag:'EP-0041F', contrato:'' },
-  rafael:      { nome:'Rafael',       cliente:'CSN BID Consolidado', unidade:'Fernandinho/MG',  maquina:'mg_fernandinho',  equipamento:'Empilhadeira Cabinada Diesel 7 ton',   tag:'EP0052F',  contrato:'' },
-  vanderlei:   { nome:'Vanderlei',    cliente:'CSN BID Consolidado', unidade:'Pires/MG',        maquina:'mg_pires',        equipamento:'Empilhadeira Cabinada Diesel 4 ton',   tag:'EP0049F',  contrato:'' },
+  antonio:     { nome:'Antonio',      cliente:'CSN BID Consolidado', unidade:'Casa de Pedra – Almoxarifado/MG', maquina:'mg_almoxarifado', equipamento:'Empilhadeira Cabinada Diesel 5 ton',   tag:'EP0051F',  contrato:'CW2349924', pedido:'4600035025' },
+  gilvan:      { nome:'Gilvan',       cliente:'CSN', unidade:'Entreposto/MG',                   maquina:'mg_entreposto',   equipamento:'Empilhadeira Cabinada Diesel 2,5 ton', tag:'EP-0041F', contrato:'CW2342070', pedido:'4504029967' },
+  rafael:      { nome:'Rafael',       cliente:'CSN BID Consolidado', unidade:'Fernandinho/MG',  maquina:'mg_fernandinho',  equipamento:'Empilhadeira Cabinada Diesel 7 ton',   tag:'EP0052F',  contrato:'CW2349924', pedido:'4600035025' },
+  vanderlei:   { nome:'Vanderlei',    cliente:'CSN BID Consolidado', unidade:'Pires/MG',        maquina:'mg_pires',        equipamento:'Empilhadeira Cabinada Diesel 4 ton',   tag:'EP0049F',  contrato:'CW2349924', pedido:'4600035025' },
   // ---- Reserva: Controlador de Operações; cobre a falta de qualquer operador de MG (só MG) ----
   paulo:       { nome:'Paulo', funcao:'Controlador de Operações', reserva:'livre' }   // reserva: escolhe a unidade/máquina em que está atuando no dia
 };
@@ -266,10 +266,10 @@ function dados(){
 function renderInfo(){
   const o = dados();
   document.getElementById('faixaUnidade').innerHTML =
-    `👤 <b>${o.nome}</b>${o.reservaDe ? ' <small>(reserva)</small>' : ''}<br>📍 Unidade: <b>${o.unidade}</b><br><small>${o.cliente} · ${o.tag || 'sem TAG'}</small>`;
+    `👤 <b>${o.nome}</b>${o.reservaDe ? ' <small>(reserva)</small>' : ''}<br>📍 Unidade: <b>${o.unidade}</b><br>📄 Contrato: <b>${o.contrato || '—'}</b> · 🧾 Pedido: <b>${o.pedido || '—'}</b><br><small>${o.cliente} · ${o.tag || 'sem TAG'}</small>`;
   document.getElementById('infoFixa').innerHTML =
     `<b>Cliente</b><span>${o.cliente}</span><b>Unidade</b><span>${o.unidade}</span><b>Equipamento</b><span>${o.equipamento}</span>` +
-    `<b>TAG</b><span>${o.tag || '—'}</span><b>Contrato</b><span>${o.contrato || '—'}</span><b>Operador</b><span>${nomeOperador(o)}</span>` +
+    `<b>TAG</b><span>${o.tag || '—'}</span><b>Contrato</b><span>${o.contrato || '—'}</span><b>Pedido</b><span>${o.pedido || '—'}</span><b>Operador</b><span>${nomeOperador(o)}</span>` +
     `<b>Nº</b><span>${String(proximoNumero()).padStart(6,'0')} <small style="color:#888">(definido no envio)</small></span>`;
 }
 function nomeOperador(o){ return o.reservaDe ? `${o.nome} (reserva de ${o.reservaDe})` : o.nome; }
@@ -499,7 +499,7 @@ async function enviar(){
   const numero = proximoNumero();
   const agora = new Date();
   const reg = {
-    numero, data, operador:nomeOperador(o), cliente:o.cliente, unidade:o.unidade, equipamento:o.equipamento, tag:o.tag, contrato:o.contrato,
+    numero, data, operador:nomeOperador(o), cliente:o.cliente, unidade:o.unidade, equipamento:o.equipamento, tag:o.tag, contrato:o.contrato, pedido:o.pedido || '',
     manha: document.querySelector('input[name=manha]:checked').value,
     tarde: document.querySelector('input[name=tarde]:checked').value,
     situacao: document.querySelector('input[name=situacao]:checked').value,
@@ -727,7 +727,7 @@ function gerarPdf(r){
   campo(y, h, 'Cliente:', r.cliente); y += h;
   campo(y, h, 'Unidade:', r.unidade); y += h;
   campo(y, h, 'Equipamento:', r.equipamento, X, 100); campo(y, h, 'TAG:', r.tag || '—', X+100, 40); campo(y, h, 'Data:', brData(r.data), X+140, 42); y += h;
-  campo(y, h, 'Operador:', r.operador, X, 120); campo(y, h, 'Contrato:', r.contrato, X+120, 62); y += h;
+  campo(y, h, 'Operador:', r.operador, X, 100); campo(y, h, 'Contrato:', r.contrato, X+100, 40); campo(y, h, 'Pedido:', r.pedido || '', X+140, 42); y += h;
 
   // Condições
   barra(y, h, 'Condições climáticas', azulClaro); y += h;
